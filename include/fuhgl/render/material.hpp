@@ -74,7 +74,7 @@ public:
     math::Vec3 emissive{0.f, 0.f, 0.f};     ///< added unlit on top of the lighting
     const Texture* albedoTexture = nullptr; ///< sampled on unit kTextureUnitAlbedo (3) when set
     const Texture* normalMap = nullptr;     ///< bump/normal map, unit kTextureUnitNormalMap (4, deferred G-buffer pass)
-    const Texture* heightMap = nullptr;     ///< parallax height map, unit kTextureUnitHeightMap (5, deferred G-buffer pass)
+    const Texture* heightMap = nullptr;     ///< parallax height map (red: 1 = surface, 0 = deepest), unit kTextureUnitHeightMap (5, deferred G-buffer pass)
     float parallaxScale = 0.03f;            ///< POM depth scale (world units at uv scale 1)
     int parallaxLayers = 12;                ///< POM linear search steps
     // --- PBR (F28): metallic-roughness model, sampled per pixel from the deferred

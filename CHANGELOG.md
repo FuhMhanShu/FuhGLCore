@@ -7,6 +7,16 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Deferred renderer parallax occlusion mapping inverted every relief**: the G-buffer POM loop
+  stopped at `layerDepth >= h`, i.e. treated the height map as a depth map, while the height
+  textures (and `procedural::normalFromHeight`) use 1 = surface / bright = raised — grooves stood
+  out and raised areas sank. The ray now marches to the surface depth `1 - h`, with an occlusion
+  refinement between the last two layers (no stair-step banding). The convention is documented
+  on `Material::heightMap` / `materials::parallax`; `docs/images/tutorial-deferred-fx.png`
+  re-rendered.
+
 ## [0.1.0-alpha.1] - 2026-11-22
 
 - qmake support so FuhGLCore can be consumed as a dependency from Qt/qmake projects:
