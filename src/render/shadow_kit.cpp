@@ -121,7 +121,8 @@ bool ShadowTarget::create(ShadowTargetKind kind, int size, int layers, bool mome
     fbo_.bind();
     attachDepth(kind_, depthTex_, moments_ ? &momentsTex_ : nullptr, 0);
     gl::drawBuffer(moments_ ? gl::GL_COLOR_ATTACHMENT0 : gl::GL_NONE);
-    gl::readBuffer(gl::GL_NONE);
+    // moments targets keep COLOR_ATTACHMENT0 readable (readPixels/blit of the VSM moments)
+    gl::readBuffer(moments_ ? gl::GL_COLOR_ATTACHMENT0 : gl::GL_NONE);
     if (!fbo_.isComplete()) {
         std::fprintf(stderr, "ShadowTarget: FBO incomplete (0x%x)\n", fbo_.status());
         Framebuffer::unbind();
