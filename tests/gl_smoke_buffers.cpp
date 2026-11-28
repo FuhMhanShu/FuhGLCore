@@ -113,12 +113,11 @@ int main() {
         fuhgl::Texture tex(fuhgl::Texture::Target::Tex2D);
         tex.bind();
         tex.texStorage2D(1, fuhgl::gl::GL_RGBA8, 4, 4);
-        const unsigned char red[4] = {255, 0, 0, 255};
         tex.setImage2D(0, fuhgl::gl::GL_RGBA8, 4, 4, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, nullptr);
         // upload one green pixel at (1,2)
         const unsigned char green[4] = {0, 255, 0, 255};
         tex.setSubImage2D(0, 1, 2, 1, 1, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, green);
-        unsigned char px[4] = {};
+        unsigned char px[4 * 4 * 4] = {}; // getTexImage writes the whole 4x4 RGBA8 level
         fuhgl::gl::getTexImage(fuhgl::gl::GL_TEXTURE_2D, 0, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, px);
         // readback is bottom-up row order: pixel (1,2) is at offset (2*4+1)*4
         const unsigned char* at = px + (2 * 4 + 1) * 4;
@@ -177,7 +176,7 @@ int main() {
         prog.use();
         fuhgl::gl::dispatchCompute(1, 1, 1);
         fuhgl::gl::memoryBarrier(fuhgl::gl::GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
-        unsigned char px[4] = {};
+        unsigned char px[8 * 8 * 4] = {}; // whole 8x8 RGBA8 level
         fuhgl::gl::getTexImage(fuhgl::gl::GL_TEXTURE_2D, 0, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, px);
         expect(px[0] == 64 && px[1] == 128 && px[2] == 191 && px[3] == 255, "compute wrote via image binding");
 
@@ -190,7 +189,7 @@ int main() {
         fuhgl::gl::bindImageTexture(0, img.id(), 0, false, 0, fuhgl::gl::GL_WRITE_ONLY, fuhgl::gl::GL_RGBA8);
         fuhgl::gl::dispatchComputeIndirect(0);
         fuhgl::gl::memoryBarrier(fuhgl::gl::GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
-        unsigned char px2[4] = {};
+        unsigned char px2[8 * 8 * 4] = {}; // whole 8x8 RGBA8 level
         fuhgl::gl::getTexImage(fuhgl::gl::GL_TEXTURE_2D, 0, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, px2);
         expect(px2[0] == 64 && px2[2] == 191, "dispatchComputeIndirect ran the same shader");
 
