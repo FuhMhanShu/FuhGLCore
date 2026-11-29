@@ -94,4 +94,47 @@ void runGraphTests() {
         CHECK_NEAR(c1.x / c1.w - c0.x / c0.w, 0.1f, 1e-5f);
         CHECK_NEAR(c1.y / c1.w - c0.y / c0.w, 0.f, 1e-5f);
     }
+
+    // --- F48 planTransientAliasing ------------------------------------------------------
+    {
+        const gl::GLenum F = gl::GL_RGBA16F;
+        // chain r0 -> r1 -> r2 -> r3 (pass k reads r(k-1), writes r(k))
+        std::vector<AliasPlanResource> res(4, AliasPlanResource{8, 8, F, false, false});
+        std::vector<AliasPlanPass> passes = {{{}, {0}}, {{0}, {1}}, {{1}, {2}}, {{2}, {3}}};
+        AliasPlan plan = planTransientAliasing(res, passes);
+        CHECK(plan.slotCount() == 2);               // ping-pong: two textures for four resources
+        CHECK(plan.slot[0] == plan.slot[2] && plan.slot[1] == plan.slot[3]);
+        CHECK(plan.slot[0] != plan.slot[1]);         // a pass never reads and writes one texture
+        // persistent resource stays dedicated, the others still alias
+        res[3].persistent = true;
+        plan = planTransientAliasing(res, passes);
+        CHECK(plan.slot[3] == -1 && plan.dedicated[3]);
+        CHECK(plan.slotCount() == 2);
+        // a long-lived resource (r0 read again by the last pass) blocks its slot
+        res[3].persistent = false;
+        passes[3].reads.push_back(0);
+        plan = planTransientAliasing(res, passes);
+        CHECK(plan.slot[0] != plan.slot[2] && plan.slot[0] != plan.slot[1] && plan.slot[0] != plan.slot[3]);
+        CHECK(plan.slotCount() == 3);
+        // different size/format never share
+        std::vector<AliasPlanResource> mixed = {{8, 8, F, false, false}, {4, 4, F, false, false},
+                                                {8, 8, gl::GL_RGBA8, false, false}};
+        std::vector<AliasPlanPass> seq = {{{}, {0}}, {{}, {1}}, {{}, {2}}};
+        plan = planTransientAliasing(mixed, seq);
+        CHECK(plan.slotCount() == 3);
+        // read before written in the frame (content from the previous frame) -> dedicated;
+        // unused and external resources get nothing
+        std::vector<AliasPlanResource> r2 = {{8, 8, F, false, false}, {8, 8, F, false, false},
+                                             {8, 8, F, false, false}, {8, 8, F, false, true}};
+        std::vector<AliasPlanPass> p2 = {{{0, 3}, {1}}};
+        plan = planTransientAliasing(r2, p2);
+        CHECK(plan.dedicated[0] && plan.slot[0] == -1);
+        CHECK(!plan.used[2] && plan.slot[2] == -1 && !plan.dedicated[2]);
+        CHECK(!plan.used[3] && plan.slot[3] == -1);
+        CHECK(plan.slot[1] == 0);
+        // written but never read still needs a target
+        std::vector<AliasPlanPass> p3 = {{{}, {0}}};
+        plan = planTransientAliasing(std::vector<AliasPlanResource>(1, AliasPlanResource{8, 8, F, false, false}), p3);
+        CHECK(plan.slotCount() == 1 && plan.slot[0] == 0);
+    }
 }
