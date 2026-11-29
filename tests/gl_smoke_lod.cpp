@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 namespace {
 
@@ -95,6 +96,23 @@ int main() {
     std::fprintf(stderr, "gl_smoke_lod: disabled lastLodLevel=%d\n", r.lastLodLevel());
     expect(r.lastLodLevel() == -1, "lodEnabled=false -> no LOD selection (base mesh)");
     r.lodEnabled = true;
+
+    // F47: makeLodMesh builds + uploads a simplified LOD chain from one MeshData
+    {
+        fuhgl::render::MeshData sub = fuhgl::render::shapes::boxData({1.f, 1.f, 1.f}, {0.8f, 0.8f, 0.8f});
+        // subdivide nothing: a box cannot shrink -> 1 level; a terrain grid can
+        fuhgl::render::LodMesh boxLod = fuhgl::render::makeLodMesh(sub, 4);
+        expect(boxLod.levelCount() >= 1, "makeLodMesh(box) -> at least level 0");
+        std::vector<float> h(33 * 33);
+        for (int i = 0; i < 33 * 33; ++i) h[static_cast<size_t>(i)] = 0.3f * static_cast<float>((i * 7919) % 13) / 13.f;
+        fuhgl::render::MeshData grid = fuhgl::render::heightmapTerrainData(h.data(), 33, 33, 8.f, 8.f, 1.f);
+        fuhgl::render::LodMesh gridLod = fuhgl::render::makeLodMesh(grid, 3);
+        expect(gridLod.levelCount() == 3, "makeLodMesh(grid, 3) -> 3 levels");
+        expect(gridLod.levelCount() == 3 && gridLod.level(2).indexCount() < gridLod.level(0).indexCount(),
+               "LOD 2 has fewer indices than LOD 0");
+        expect(gridLod.levelCount() == 3 && gridLod.switchDistance(0) < gridLod.switchDistance(1),
+               "ascending switch distances");
+    }
 
     expect(fuhgl::gl::lastError() == fuhgl::gl::Error::NoError, "no GL errors");
 

@@ -7,6 +7,16 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **F47 mesh simplification / low poly** (`render/simplify.hpp`): `simplifyMesh()` reduces any
+  `MeshData` with a quadric-error half-edge collapse (seam-aware, border-preserving, flip-safe;
+  budget via `targetRatio` / `targetTriangles`, optional `maxError`), `clusterSimplify()` is an
+  O(n) grid clustering for far LODs of huge generated meshes, `flatShaded()` / `lowPoly()` give
+  the faceted low-poly look, `buildLodChain()` / `makeLodMesh()` turn one mesh into a ready
+  F41 `LodMesh`. Pure CPU except `makeLodMesh()` — can run on a worker thread during world
+  generation. Tests: `test_simplify.cpp`, `gl_smoke_lod.cpp`.
+
 ### Fixed
 
 - **Deferred renderer parallax occlusion mapping inverted every relief**: the G-buffer POM loop

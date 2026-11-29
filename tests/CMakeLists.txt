@@ -23,6 +23,7 @@ add_executable(fuhgl_tests
     test_terrain.cpp
     test_effects.cpp
     test_lod.cpp
+    test_simplify.cpp
 )
 target_link_libraries(fuhgl_tests PRIVATE fuhglcore)
 add_test(NAME fuhgl_tests COMMAND fuhgl_tests)

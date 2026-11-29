@@ -25,3 +25,4 @@ void runVolFogTests();
 void runTerrainTests();
 void runEffectsTests();
 void runLodTests();
+void runSimplifyTests();
