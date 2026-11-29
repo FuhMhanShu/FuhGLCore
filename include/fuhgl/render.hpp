@@ -21,6 +21,7 @@
 #include "render/procedural.hpp"
 #include "render/terrain.hpp"
 #include "render/lod.hpp"
+#include "render/simplify.hpp"
 #include "render/post_chain.hpp"
 #include "render/solid.hpp"
 #include "render/pipeline.hpp"
