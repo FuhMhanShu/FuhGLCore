@@ -9,6 +9,16 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- **F48 render graph: pass-through bypass, read validation, transient aliasing** (`render/graph.hpp`,
+  all opt-in, F31 behavior unchanged by default): `setPassThrough()` makes a disabled pass
+  alias its first output to its first input (`resolve()`, `texture()` and `PassContext` follow
+  the alias, no copy pass); `PassContext` reports reads of undeclared owned resources once
+  (`undeclaredReadCount()`, `setValidateReads()`); `setAliasingEnabled(true)` shares pooled
+  textures of equal size/format between resources whose lifetimes in the effective frame graph
+  do not overlap — planned by the pure `planTransientAliasing()` and re-planned when the set of
+  enabled passes changes; `setResourcePersistent()` keeps resources read outside the graph;
+  `allocatedTextureCount()` / `allocatedTextureBytes()`, `passEnabled()`, feature macro
+  `FUHGL_RENDER_GRAPH_F48`. Tests: `test_graph.cpp`, `gl_smoke_graph.cpp`.
 - **F47 mesh simplification / low poly** (`render/simplify.hpp`): `simplifyMesh()` reduces any
   `MeshData` with a quadric-error half-edge collapse (seam-aware, border-preserving, flip-safe;
   budget via `targetRatio` / `targetTriangles`, optional `maxError`), `clusterSimplify()` is an
@@ -21,6 +31,9 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Fixed
 
+- **RenderGraph `compile()` duplicated the feedback scratch textures** on every call (each
+  `resize()` added another hidden copy per feedback input); the graph also created GL texture
+  names for every declared resource up front. Both fixed with F48.
 - **Deferred renderer parallax occlusion mapping inverted every relief**: the G-buffer POM loop
   stopped at `layerDepth >= h`, i.e. treated the height map as a depth map, while the height
   textures (and `procedural::normalFromHeight`) use 1 = surface / bright = raised — grooves stood

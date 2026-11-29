@@ -5,6 +5,7 @@
 #include <fuhgl/fuhgl.hpp>
 #include <fuhgl/render.hpp>
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 
@@ -98,6 +99,72 @@ void main() { FragColor = vec4(texture(uTex, vUV).rgb * 0.5 + vec3(0.0, 0.0, 0.5
     expect(px[0] > 110 && px[0] < 145, "red channel scaled by 0.5 (~127)");
     expect(px[2] > 110 && px[2] < 145, "blue channel added (~127)");
     expect(px[1] < 20, "green stays 0");
+
+    // --- F48: aliasing + pass-through + read validation on a 4-pass chain ------------------
+    // fill -> x1 (scale) -> x2 (scale) -> x3 (scale) -> out, all RGBA8 64x64
+    auto runChain = [&](bool aliasing, bool bypassMiddle, int* texCount, int* undeclared) {
+        fuhgl::render::RenderGraph c;
+        for (const char* n : {"c0", "c1", "c2", "c3"}) c.addResource(n, W, H, fuhgl::gl::GL_RGBA8);
+        c.setResourcePersistent("c3"); // read back after execute()
+        c.addPass("fill", {}, {"c0"}, [](fuhgl::render::RenderGraph::PassContext&) {
+            fuhgl::gl::disable(fuhgl::gl::Cap::DepthTest);
+            fuhgl::gl::clearColor(1.f, 0.f, 0.f, 1.f);
+            fuhgl::gl::clear(fuhgl::gl::ClearBit::Color);
+        });
+        auto scalePass = [&](const char* in) {
+            return [&, in](fuhgl::render::RenderGraph::PassContext& ctx) {
+                ctx.bindInput(0, in);
+                fuhgl::gl::disable(fuhgl::gl::Cap::DepthTest);
+                scale.bind();
+                scale.program().setUniform(scale.program().uniformLocation("uTex"), 0);
+                vao.bind();
+                fuhgl::gl::drawArrays(fuhgl::gl::Primitive::Triangles, 0, 3);
+            };
+        };
+        c.addPass("s1", {"c0"}, {"c1"}, scalePass("c0"));
+        c.addPass("s2", {"c1"}, {"c2"}, scalePass("c1"));
+        c.addPass("s3", {"c2"}, {"c3"}, scalePass("c2"));
+        c.addPass("bad", {}, {"c1"}, [](fuhgl::render::RenderGraph::PassContext& ctx) {
+            ctx.texture("c0"); // undeclared read (validation only — this pass stays disabled)
+        });
+        c.setPassEnabled("bad", false);
+        c.setPassThrough("s2");
+        c.setAliasingEnabled(aliasing);
+        if (!c.compile()) return std::array<int, 4>{-1, -1, -1, -1};
+        if (bypassMiddle) c.setPassEnabled("s2", false);
+        c.execute();
+        c.execute(); // second frame on the same plan
+        if (texCount) *texCount = c.allocatedTextureCount();
+        // the undeclared read: run the bad pass once in its own frame
+        c.setPassEnabled("bad", true);
+        c.setPassEnabled("s1", false);
+        c.execute();
+        if (undeclared) *undeclared = c.undeclaredReadCount();
+        c.setPassEnabled("bad", false);
+        c.setPassEnabled("s1", true);
+        c.execute();
+        fuhgl::Framebuffer fb;
+        fb.create();
+        fb.setSize(W, H);
+        fb.bind();
+        fb.attachTexture2D(0, *c.texture("c3"));
+        unsigned char q[4] = {0, 0, 0, 0};
+        fuhgl::gl::readPixels(W / 2, H / 2, 1, 1, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, q);
+        fuhgl::Framebuffer::unbind();
+        std::fprintf(stderr, "gl_smoke_graph: chain aliasing=%d bypass=%d -> (%d,%d,%d) resolve(c2)=%s\n", aliasing,
+                     bypassMiddle, q[0], q[1], q[2], c.resolve("c2").c_str());
+        if (bypassMiddle) expect(c.resolve("c2") == "c1", "bypassed s2: c2 aliases c1");
+        return std::array<int, 4>{q[0], q[1], q[2], 0};
+    };
+    int texPlain = 0, texAliased = 0, undeclared = 0;
+    const auto plain = runChain(false, false, &texPlain, nullptr);
+    const auto aliased = runChain(true, false, &texAliased, &undeclared);
+    expect(plain == aliased && plain[0] > 0, "aliasing does not change the result");
+    expect(texPlain == 4 && texAliased == 3, "4 textures plain, 3 aliased (2 pool + persistent c3)");
+    expect(undeclared == 1, "undeclared read reported once");
+    const auto bypassed = runChain(true, true, nullptr, nullptr);
+    // three scales: R = 255*0.5^3 + ..., two scales (bypassed): brighter red, other blue mix
+    expect(bypassed[0] > aliased[0], "bypassed pass-through pass skipped (one scale less)");
 
     // cyclic graph must fail compile
     fuhgl::render::RenderGraph bad;
