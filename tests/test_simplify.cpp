@@ -87,6 +87,27 @@ void runSimplifyTests() {
                 std::abs(std::abs(px(s, static_cast<unsigned>(v), 2)) - 5.f) < 1e-4f) ++corners;
         CHECK(corners == 4);
     }
+    // double-sided sheet (front + reversed back with flipped normals, shared positions, like
+    // leaf cards): the sides are not welded together, so it still simplifies
+    {
+        std::vector<float> h(17 * 17, 0.f);
+        MeshData sheet = render::heightmapTerrainData(h.data(), 17, 17, 4.f, 4.f, 1.f);
+        const std::size_t nv = sheet.vertexCount(), ni = sheet.indices.size();
+        for (std::size_t v = 0; v < nv; ++v) {
+            std::vector<float> f(sheet.vertices.begin() + v * kF, sheet.vertices.begin() + (v + 1) * kF);
+            f[3] = -f[3]; f[4] = -f[4]; f[5] = -f[5];
+            sheet.vertices.insert(sheet.vertices.end(), f.begin(), f.end());
+        }
+        for (std::size_t t = 0; t < ni; t += 3) {
+            const unsigned a = sheet.indices[t], b = sheet.indices[t + 1], c = sheet.indices[t + 2];
+            sheet.indices.insert(sheet.indices.end(), {static_cast<unsigned>(a + nv), static_cast<unsigned>(c + nv), static_cast<unsigned>(b + nv)});
+        }
+        render::SimplifyOptions o;
+        o.targetRatio = 0.1f;
+        render::SimplifyStats st;
+        render::simplifyMesh(sheet, o, &st);
+        CHECK(st.trianglesOut * 4 < st.trianglesIn);
+    }
     // lockBorders: all 4*32 border vertices are kept
     {
         std::vector<float> h(33 * 33, 0.f);

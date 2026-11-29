@@ -15,7 +15,9 @@ All notable changes to FuhGLCore are documented here. The format follows
   O(n) grid clustering for far LODs of huge generated meshes, `flatShaded()` / `lowPoly()` give
   the faceted low-poly look, `buildLodChain()` / `makeLodMesh()` turn one mesh into a ready
   F41 `LodMesh`. Pure CPU except `makeLodMesh()` — can run on a worker thread during world
-  generation. Tests: `test_simplify.cpp`, `gl_smoke_lod.cpp`.
+  generation. Positions with opposite normals (double-sided leaf cards) are not welded, so
+  foliage simplifies instead of locking on non-manifold edges. Tests: `test_simplify.cpp`,
+  `gl_smoke_lod.cpp`.
 
 ### Fixed
 

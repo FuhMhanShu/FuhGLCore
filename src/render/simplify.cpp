@@ -95,27 +95,39 @@ struct Key3Hash {
 };
 
 /// Welds vertices by quantized position; returns position id per vertex + positions.
+/// Vertices at the same position whose normals point in opposite directions (dot < -0.3:
+/// double-sided leaf cards, back-to-back walls) stay separate, so the two sides do not form
+/// non-manifold 4-triangle edges (which would lock them against simplification).
 std::vector<int> weldPositions(const MeshData& m, double eps, std::vector<D3>& outPos) {
     const std::size_t nv = m.vertexCount();
     std::vector<int> id(nv, -1);
-    std::unordered_map<Key3, int, Key3Hash> map;
+    std::unordered_map<Key3, std::vector<int>, Key3Hash> map; // key -> position ids at that key
     map.reserve(nv * 2);
+    std::vector<D3> groupNormal;
     const double inv = 1.0 / eps;
     outPos.clear();
     for (std::size_t v = 0; v < nv; ++v) {
         const D3 p = vpos(m, v);
+        const float* f = &m.vertices[v * kF];
+        const D3 n{f[3], f[4], f[5]};
+        const double nl = len(n);
         const Key3 k{static_cast<std::int64_t>(std::llround(p.x * inv)),
                      static_cast<std::int64_t>(std::llround(p.y * inv)),
                      static_cast<std::int64_t>(std::llround(p.z * inv))};
-        auto it = map.find(k);
-        if (it == map.end()) {
-            const int nid = static_cast<int>(outPos.size());
-            map.emplace(k, nid);
-            outPos.push_back(p);
-            id[v] = nid;
-        } else {
-            id[v] = it->second;
+        std::vector<int>& ids = map[k];
+        int found = -1;
+        for (int g : ids) {
+            const D3& gn = groupNormal[static_cast<std::size_t>(g)];
+            const double gl = len(gn);
+            if (nl <= 0 || gl <= 0 || dot(n, gn) >= -0.3 * nl * gl) { found = g; break; }
         }
+        if (found < 0) {
+            found = static_cast<int>(outPos.size());
+            outPos.push_back(p);
+            groupNormal.push_back(n);
+            ids.push_back(found);
+        }
+        id[v] = found;
     }
     return id;
 }
