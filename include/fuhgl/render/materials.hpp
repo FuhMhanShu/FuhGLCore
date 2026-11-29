@@ -62,7 +62,9 @@ inline Material normalMapped(const Texture& albedoTex, const Texture& normalMap,
 }
 
 /// @brief Parallax-occlusion-mapped material: albedo texture + height map (kTextureUnitHeightMap),
-/// UVs are displaced along the view ray in the deferred G-buffer pass.
+/// UVs are displaced along the view ray in the deferred G-buffer pass. Height convention (red
+/// channel): 1 = surface, 0 = deepest — bright areas stand out, dark areas recede (the same
+/// convention procedural::normalFromHeight uses).
 inline Material parallax(const Texture& albedoTex, const Texture& heightMap,
                          float scale = 0.03f, int layers = 12,
                          const math::Vec3& tint = {1.f, 1.f, 1.f}) {
