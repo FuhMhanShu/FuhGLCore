@@ -9,6 +9,7 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- **F49 GpuCuller distance bands** (`render/culling.hpp`): `cull(viewProj, cameraPos)` with `setDistanceRange(min, max)` keeps only instances whose sphere centre lies in the camera-distance band — one culler per LOD level partitions the instances exactly (used by FuhGlGraphics LOD instance batches); `setBoundingSphere()` shares the sphere between levels. `cull(viewProj)` unchanged. Feature macro `FUHGL_GPU_CULLER_F49`. Test: `gl_smoke_culling.cpp`.
 - **F48 render graph: pass-through bypass, read validation, transient aliasing** (`render/graph.hpp`,
   all opt-in, F31 behavior unchanged by default): `setPassThrough()` makes a disabled pass
   alias its first output to its first input (`resolve()`, `texture()` and `PassContext` follow
