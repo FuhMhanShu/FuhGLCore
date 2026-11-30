@@ -159,6 +159,29 @@ int main() {
     expect(cmdNone == 0u, "indirect command instanceCount is 0");
     expect(litNone == 0, "no pixels drawn when everything is culled");
 
+    // F49: distance bands partition the visible set exactly (LOD levels)
+    {
+        cam.position = {0.f, 0.f, 0.f};
+        cam.yaw = 0.f; // front grid visible
+        cam.pitch = 0.f;
+        culler.cull(cam.viewProj(1.f));
+        const int all = culler.lastVisibleCount();
+        const fuhgl::math::Vec3 eye = cam.eye();
+        int sum = 0;
+        const float bands[4] = {0.f, 6.f, 14.f, 3.0e38f};
+        for (int b = 0; b < 3; ++b) {
+            culler.setDistanceRange(bands[b], bands[b + 1]);
+            culler.cull(cam.viewProj(1.f), eye);
+            sum += culler.lastVisibleCount();
+        }
+        culler.setDistanceRange(0.f, 3.0e38f);
+        std::fprintf(stderr, "gl_smoke_culling: distance bands: %d visible in total, %d summed over 3 bands\n", all, sum);
+        expect(all > 0 && sum == all, "F49 distance bands partition the visible instances");
+        culler.setDistanceRange(1.0e6f, 3.0e38f);
+        culler.cull(cam.viewProj(1.f), eye);
+        expect(culler.lastVisibleCount() == 0, "F49 empty band culls everything");
+        culler.setDistanceRange(0.f, 3.0e38f);
+    }
     expect(fuhgl::gl::lastError() == fuhgl::gl::Error::NoError, "no GL errors");
 
     if (g_failures) {

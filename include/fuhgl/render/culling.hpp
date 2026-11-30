@@ -19,6 +19,9 @@
 
 #include <memory>
 
+/// @brief Feature macro: GpuCuller distance bands + shared bounding sphere (F49, LOD batches).
+#define FUHGL_GPU_CULLER_F49 1
+
 namespace fuhgl::render {
 
 /// @brief GPU culler for one mesh with up to maxInstances instances (PIMPL, movable).
@@ -51,6 +54,16 @@ public:
     /// @brief Runs the culling compute for the given view-projection: resets the atomic
     /// counter, dispatches, and barriers the command + instance-attribute writes.
     void cull(const math::Mat4& viewProj);
+    /// @brief F49: additionally keeps only instances whose world bounding-sphere centre lies at
+    /// a camera distance in [minDist, maxDist) (setDistanceRange) — one culler per LOD level
+    /// with adjacent bands partitions the instances exactly.
+    void cull(const math::Mat4& viewProj, const math::Vec3& cameraPos);
+    /// @brief F49: distance band for cull(viewProj, cameraPos); default [0, +inf).
+    void setDistanceRange(float minDist, float maxDist) { minDist_ = minDist; maxDist_ = maxDist; }
+    /// @brief F49: object-space bounding sphere used for every instance (overrides the one
+    /// captured by setMesh(); set it before setInstances(). LOD levels share level 0's sphere
+    /// so their distance bands agree).
+    void setBoundingSphere(const math::Vec4& sphere) { sphere_ = sphere; }
 
     /// @brief Issues the indirect draw: one instanced draw whose instanceCount is the
     /// GPU-written visible count. The currently bound program must read the per-instance
@@ -75,6 +88,7 @@ private:
     gl::GLenum indexType_ = gl::GL_UNSIGNED_INT;
     bool indexed_ = false;
     math::Vec4 sphere_{0.f, 0.f, 0.f, 1.f};
+    float minDist_ = 0.f, maxDist_ = 3.0e38f; ///< F49 distance band
     // GL objects
     Program prog_;
     Buffer items_{Buffer::Target::ShaderStorage};  ///< binding 0: Item[]

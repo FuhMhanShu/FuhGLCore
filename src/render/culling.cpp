@@ -32,6 +32,8 @@ layout(std430, binding = 2) buffer Cmd { uint cmd[6]; }; // [0..4] = indirect co
 
 uniform vec4 uPlanes[6]; // xyz = plane normal, w = d (Hessian normal form)
 uniform uint uItemCount;
+uniform vec3 uCamPos;    // F49 distance band
+uniform vec2 uDistRange; // [min, max) camera distance of the sphere centre
 
 void main() {
     const uint i = gl_GlobalInvocationID.x;
@@ -45,6 +47,8 @@ void main() {
     bool visible = true;
     for (int p = 0; p < 6; ++p)
         if (dot(uPlanes[p].xyz, c) + uPlanes[p].w < -r) { visible = false; break; }
+    const float d = distance(c, uCamPos);
+    if (d < uDistRange.x || d >= uDistRange.y) visible = false;
     if (visible) {
         const uint slot = atomicAdd(cmd[5], 1u);
         models[slot] = model;
@@ -151,6 +155,16 @@ void GpuCuller::setInstances(const math::Mat4* models, int count) {
 }
 
 void GpuCuller::cull(const math::Mat4& viewProj) {
+    // no distance band: the full range around any position
+    const float lo = minDist_, hi = maxDist_;
+    minDist_ = 0.f;
+    maxDist_ = 3.0e38f;
+    cull(viewProj, math::Vec3{0.f, 0.f, 0.f});
+    minDist_ = lo;
+    maxDist_ = hi;
+}
+
+void GpuCuller::cull(const math::Mat4& viewProj, const math::Vec3& cameraPos) {
     if (!ready_ || instanceCount_ <= 0) return;
     const math::Frustum f = math::Frustum::fromViewProj(viewProj);
     // reset instanceCount (cmd[1]) and the atomic counter (cmd[5])
@@ -166,6 +180,8 @@ void GpuCuller::cull(const math::Mat4& viewProj) {
         prog_.setUniform(name.c_str(), math::Vec4(f.planes[p].n.x, f.planes[p].n.y, f.planes[p].n.z, f.planes[p].d));
     }
     prog_.setUniform("uItemCount", static_cast<unsigned int>(instanceCount_));
+    prog_.setUniform("uCamPos", cameraPos);
+    prog_.setUniform("uDistRange", math::Vec2(minDist_, maxDist_));
     items_.bindBase(0);
     models_.bindBase(1);
     // cmd_'s own target is GL_DRAW_INDIRECT_BUFFER, which glBindBufferBase rejects —
