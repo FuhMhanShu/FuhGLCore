@@ -166,6 +166,83 @@ void main() { FragColor = vec4(texture(uTex, vUV).rgb * 0.5 + vec3(0.0, 0.0, 0.5
     // three scales: R = 255*0.5^3 + ..., two scales (bypassed): brighter red, other blue mix
     expect(bypassed[0] > aliased[0], "bypassed pass-through pass skipped (one scale less)");
 
+    // --- A5: self-targeted passes with declare-only external outputs ----------------------
+    // "use" is declared BEFORE "own" on purpose: the dependency through the external
+    // resources (decl, ownTex) must still order own -> use. "own" renders into a target the
+    // graph does not know (ownFbo); its outputs are declared so the planner/culling see it.
+    fuhgl::Texture ownTex(fuhgl::Texture::Target::Tex2D);
+    ownTex.bind();
+    ownTex.texStorage2D(1, fuhgl::gl::GL_RGBA8, W, H);
+    ownTex.setParameteri(fuhgl::gl::GL_TEXTURE_MIN_FILTER, fuhgl::gl::GL_LINEAR);
+    ownTex.setParameteri(fuhgl::gl::GL_TEXTURE_MAG_FILTER, fuhgl::gl::GL_LINEAR);
+    fuhgl::Framebuffer ownFbo;
+    ownFbo.create();
+    ownFbo.bind();
+    ownFbo.attachTexture2D(0, ownTex);
+    ownFbo.setSize(W, H);
+    expect(ownFbo.isComplete(), "self-targeted: caller FBO complete");
+    fuhgl::Framebuffer::unbind();
+
+    int ownRuns = 0, ownW = 0, ownH = 0;
+    auto buildSelf = [&](bool selfTargeted, bool aliasing, fuhgl::render::RenderGraph& sg) {
+        sg.addExternal("decl", nullptr, W, H); // declare-only: no texture behind it
+        sg.addExternal("ownTex", &ownTex, W, H);
+        sg.addResource("d", W, H, fuhgl::gl::GL_RGBA8);
+        sg.setResourcePersistent("d");
+        sg.addPass("use", {"ownTex", "decl"}, {"d"}, [&](fuhgl::render::RenderGraph::PassContext& ctx) {
+            ctx.bindInput(0, "ownTex");
+            fuhgl::gl::disable(fuhgl::gl::Cap::DepthTest);
+            scale.bind();
+            scale.program().setUniform(scale.program().uniformLocation("uTex"), 0);
+            vao.bind();
+            fuhgl::gl::drawArrays(fuhgl::gl::Primitive::Triangles, 0, 3);
+        });
+        sg.addPass("own", {}, {"decl", "ownTex"}, [&](fuhgl::render::RenderGraph::PassContext& ctx) {
+            ++ownRuns;
+            ownW = ctx.width;
+            ownH = ctx.height;
+            ownFbo.bind();
+            fuhgl::gl::viewport(0, 0, W, H);
+            fuhgl::gl::clearColor(0.f, 1.f, 0.f, 1.f);
+            fuhgl::gl::clear(fuhgl::gl::ClearBit::Color);
+        });
+        if (selfTargeted) sg.setPassSelfTargeted("own");
+        sg.setAliasingEnabled(aliasing);
+        return sg.compile();
+    };
+    {
+        fuhgl::render::RenderGraph plainSelf;
+        expect(!buildSelf(false, false, plainSelf),
+               "self-targeted: a declare-only output without the flag cannot compile (premise)");
+    }
+    for (const bool aliasing : {false, true}) {
+        fuhgl::render::RenderGraph sg;
+        ownRuns = 0;
+        const bool ok = buildSelf(true, aliasing, sg);
+        expect(ok, aliasing ? "self-targeted graph compiles (aliasing)" : "self-targeted graph compiles");
+        expect(sg.passSelfTargeted("own") && !sg.passSelfTargeted("use") && !sg.passSelfTargeted("nope"),
+               "passSelfTargeted() reports the flag");
+        expect(sg.order().size() == 2 && sg.order()[0] == 1 && sg.order()[1] == 0,
+               "self-targeted: external dependency orders own before use (declared later)");
+        sg.execute();
+        sg.execute();
+        expect(ownRuns == 2 && ownW == W && ownH == H, "self-targeted pass ran each frame with its output size");
+        fuhgl::Framebuffer fb;
+        fb.create();
+        fb.setSize(W, H);
+        fb.bind();
+        fb.attachTexture2D(0, *sg.texture("d"));
+        unsigned char q[4] = {0, 0, 0, 0};
+        fuhgl::gl::readPixels(W / 2, H / 2, 1, 1, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, q);
+        fuhgl::Framebuffer::unbind();
+        std::fprintf(stderr, "gl_smoke_graph: self-targeted aliasing=%d -> (%d,%d,%d)\n", aliasing, q[0], q[1], q[2]);
+        expect(q[0] < 20 && q[1] > 110 && q[1] < 145 && q[2] > 110 && q[2] < 145,
+               "downstream pass sampled the self-targeted pass's own render target");
+        sg.setPassEnabled("own", false); // culling by the existing enable rules
+        sg.execute();
+        expect(ownRuns == 2, "disabled self-targeted pass is skipped");
+    }
+
     // cyclic graph must fail compile
     fuhgl::render::RenderGraph bad;
     bad.addResource("x", W, H, fuhgl::gl::GL_RGBA8);

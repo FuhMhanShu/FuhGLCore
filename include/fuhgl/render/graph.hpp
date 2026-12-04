@@ -41,6 +41,8 @@
 
 /// @brief Feature macro: the F48 graph API (pass-through, aliasing, read validation) exists.
 #define FUHGL_RENDER_GRAPH_F48 1
+/// A5/F50: self-targeted passes (`setPassSelfTargeted`) and declare-only external resources.
+#define FUHGL_RENDER_GRAPH_F50 1
 
 namespace fuhgl::render {
 
@@ -236,6 +238,17 @@ public:
     /// @brief F48: marks a pass as pass-through — while disabled, its first output aliases
     /// its (resolved) first input. Its off-path must be an exact copy of input 0.
     void setPassThrough(std::string_view name, bool passthrough = true);
+    /// @brief A5: marks a pass as self-targeted — it renders into targets the graph does not own
+    /// (a pipeline G-buffer with MSAA + depth attachments, shadow maps, a caller-owned
+    /// reflection FBO). The pass still takes part in dependency ordering, `setPassEnabled()`
+    /// culling and introspection through its declared inputs/outputs, but the graph creates no
+    /// FBO for it, attaches nothing and binds nothing: `fn` binds its own target and viewport.
+    /// Its outputs may be external resources declared with `addExternal(name, nullptr, w, h)`
+    /// (declare-only: no texture needed). `PassContext::width/height` are the size of the first
+    /// output (graph base size without outputs). Call before `compile()`.
+    void setPassSelfTargeted(std::string_view name, bool selfTargeted = true);
+    /// @brief Whether `name` is self-targeted (false for unknown names).
+    bool passSelfTargeted(std::string_view name) const;
     /// @brief F48: the resource that holds `name`'s data in the current/last frame (follows
     /// the aliases of bypassed pass-through passes; `name` itself otherwise).
     std::string resolve(std::string_view name) const;
