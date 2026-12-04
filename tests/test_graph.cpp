@@ -72,6 +72,32 @@ void runGraphTests() {
         CHECK(pos(0) < pos(1) && pos(1) < pos(2) && pos(2) < pos(3));
     }
 
+    // --- stable order: independent passes keep their declaration order ----------------
+    // (frame pre-passes: reflection and shadows are independent roots, gbuffer needs shadows,
+    // water needs gbuffer + reflection — the reflection must not slip behind the chain)
+    {
+        std::vector<GraphPassDef> passes = {
+            {"reflection", {}, {"refl"}},
+            {"shadows", {}, {"shadowMaps"}},
+            {"gbuffer", {"shadowMaps"}, {"gbuf"}},
+            {"lighting", {"gbuf"}, {"hdr"}},
+            {"water", {"hdr", "refl"}, {"hdrW"}},
+        };
+        std::vector<int> order;
+        CHECK(resolvePassOrder(passes, order));
+        CHECK((order == std::vector<int>{0, 1, 2, 3, 4}));
+        // the same graph, passes declared in the opposite order of the roots
+        std::vector<GraphPassDef> swapped = {
+            {"shadows", {}, {"shadowMaps"}},
+            {"reflection", {}, {"refl"}},
+            {"gbuffer", {"shadowMaps"}, {"gbuf"}},
+            {"lighting", {"gbuf"}, {"hdr"}},
+            {"water", {"hdr", "refl"}, {"hdrW"}},
+        };
+        CHECK(resolvePassOrder(swapped, order));
+        CHECK((order == std::vector<int>{0, 1, 2, 3, 4}));
+    }
+
     // --- math: halton + jitterViewProj (F32 helpers) ----------------------------------
     const math::Vec2 h0 = math::halton(0);
     CHECK_NEAR(h0.x, 0.f, 1e-6f);

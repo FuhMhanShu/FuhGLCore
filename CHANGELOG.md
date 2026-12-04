@@ -7,6 +7,13 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `resolvePassOrder()` is stable: among ready passes the lowest declaration index runs first
+  (was LIFO, which delayed an early independent pass behind the whole chain of a later one).
+  Every previous order stays valid (only dependencies are binding); declaration order of
+  independent passes is now reliable. Test: `test_graph.cpp`.
+
 ### Added
 
 - **F50 render graph: self-targeted passes** (`render/graph.hpp`, opt-in, backward compatible):
