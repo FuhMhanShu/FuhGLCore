@@ -23,6 +23,12 @@ struct MeshData {
     std::size_t vertexCount() const { return vertices.size() / kFloatsPerVertex; }
 };
 
+/// @brief Object-space bounding sphere (xyz = center, w = radius) of a MeshData from its position
+/// attribute — the same value Mesh::setData() derives. Pure CPU (no GL context needed), so a
+/// streaming worker can compute it and the GL thread skips the vertex scan (F51).
+math::Vec4 computeBoundingSphere(const MeshData& data);
+#define FUHGL_MESH_UPLOAD_F51 1 // feature macro: computeBoundingSphere, setMeshData sphere, begin/continueMeshData
+
 /// @brief Geometry: one VAO with a vertex buffer, an optional index buffer and
 /// optional per-instance model matrices (instanced rendering, F24).
 class Mesh {
@@ -45,7 +51,23 @@ public:
     void setIndices(const void* data, gl::GLsizei indexCount, gl::GLenum indexType = gl::GL_UNSIGNED_INT,
                     Buffer::Usage usage = Buffer::Usage::StaticDraw);
     /// @brief Uploads MeshData (standard pos/normal/color/uv layout, attribs 0..3).
-    void setMeshData(const MeshData& data, Buffer::Usage usage = Buffer::Usage::StaticDraw);
+    /// F51: `boundingSphere` (optional, from computeBoundingSphere()) replaces the vertex scan on
+    /// the calling thread.
+    void setMeshData(const MeshData& data, Buffer::Usage usage = Buffer::Usage::StaticDraw,
+                     const math::Vec4* boundingSphere = nullptr);
+
+    /// @brief F51 sliced upload for time-budgeted streaming: beginMeshData() allocates the vertex
+    /// and index stores (no copy), sets the layout and the bounding sphere (`boundingSphere` or
+    /// computed), then continueMeshData() copies at most `maxBytes` per call with glBufferSubData
+    /// until it returns true (complete). `data` must stay unchanged and alive until then. The mesh
+    /// must not be drawn before it is complete. Equivalent to setMeshData() once finished.
+    bool beginMeshData(const MeshData& data, const math::Vec4* boundingSphere = nullptr,
+                       Buffer::Usage usage = Buffer::Usage::StaticDraw);
+    /// @brief Copies the next slice (>= 1 byte of progress per call); true when the upload is complete
+    /// (also when nothing is pending).
+    bool continueMeshData(const MeshData& data, std::size_t maxBytes);
+    /// @brief True between beginMeshData() and the completing continueMeshData().
+    bool uploadPending() const { return uploadVertexBytes_ < uploadVertexTotal_ || uploadIndexBytes_ < uploadIndexTotal_; }
 
     /// @brief Uploads per-instance model matrices (F24 instancing): a divisor-1
     /// mat4 attribute at locations 4..7 (64 bytes stride, column-major Mat4).
@@ -82,6 +104,8 @@ private:
     gl::GLsizei instanceCount_ = 0;
     gl::GLenum indexType_ = gl::GL_UNSIGNED_INT;
     math::Vec4 boundingSphere_{0.f, 0.f, 0.f, 1.f};
+    std::size_t uploadVertexBytes_ = 0, uploadVertexTotal_ = 0; ///< F51 sliced upload progress
+    std::size_t uploadIndexBytes_ = 0, uploadIndexTotal_ = 0;
     Buffer vbo_{Buffer::Target::Array};
     Buffer ibo_{Buffer::Target::ElementArray};
     Buffer instanceVbo_{Buffer::Target::Array};

@@ -2,6 +2,8 @@
 #include "fuhgl/gl/loader.hpp"
 #include "fuhgl/gl/state.hpp"
 
+#include <algorithm>
+
 namespace fuhgl::render {
 
 struct Mesh::Impl {};
@@ -60,17 +62,79 @@ void Mesh::setIndices(const void* data, gl::GLsizei indexCount, gl::GLenum index
     indexType_ = indexType;
 }
 
-void Mesh::setMeshData(const MeshData& data, Buffer::Usage usage) {
+math::Vec4 computeBoundingSphere(const MeshData& data) {
+    const std::size_t n = data.vertexCount();
+    if (n == 0) return {0.f, 0.f, 0.f, 1.f};
+    const float* v = data.vertices.data();
+    math::Vec3 mn{1e30f, 1e30f, 1e30f}, mx{-1e30f, -1e30f, -1e30f};
+    for (std::size_t i = 0; i < n; ++i) {
+        const float* p = v + i * MeshData::kFloatsPerVertex;
+        mn.x = p[0] < mn.x ? p[0] : mn.x; mx.x = p[0] > mx.x ? p[0] : mx.x;
+        mn.y = p[1] < mn.y ? p[1] : mn.y; mx.y = p[1] > mx.y ? p[1] : mx.y;
+        mn.z = p[2] < mn.z ? p[2] : mn.z; mx.z = p[2] > mx.z ? p[2] : mx.z;
+    }
+    const math::Vec3 c = (mn + mx) * 0.5f;
+    const math::Vec3 d = mx - mn;
+    return {c.x, c.y, c.z, 0.5f * math::length(d)};
+}
+
+namespace {
+const std::vector<VertexAttrib>& standardAttribs() {
+    static const std::vector<VertexAttrib> a = {
+        {0, 3, gl::GL_FLOAT, false, MeshData::kVertexBytes, 0},
+        {1, 3, gl::GL_FLOAT, false, MeshData::kVertexBytes, 3 * sizeof(float)},
+        {2, 3, gl::GL_FLOAT, false, MeshData::kVertexBytes, 6 * sizeof(float)},
+        {3, 2, gl::GL_FLOAT, false, MeshData::kVertexBytes, 9 * sizeof(float)}};
+    return a;
+}
+} // namespace
+
+void Mesh::setMeshData(const MeshData& data, Buffer::Usage usage, const math::Vec4* boundingSphere) {
     create();
+    uploadVertexBytes_ = uploadVertexTotal_ = uploadIndexBytes_ = uploadIndexTotal_ = 0;
     setData(data.vertices.data(), static_cast<gl::GLsizeiptr>(data.vertices.size() * sizeof(float)),
-            static_cast<gl::GLsizei>(data.vertexCount()),
-            {{0, 3, gl::GL_FLOAT, false, MeshData::kVertexBytes, 0},
-             {1, 3, gl::GL_FLOAT, false, MeshData::kVertexBytes, 3 * sizeof(float)},
-             {2, 3, gl::GL_FLOAT, false, MeshData::kVertexBytes, 6 * sizeof(float)},
-             {3, 2, gl::GL_FLOAT, false, MeshData::kVertexBytes, 9 * sizeof(float)}},
-            usage);
+            static_cast<gl::GLsizei>(data.vertexCount()), standardAttribs(), usage);
+    if (boundingSphere) boundingSphere_ = *boundingSphere;
     if (!data.indices.empty())
         setIndices(data.indices.data(), static_cast<gl::GLsizei>(data.indices.size()), gl::GL_UNSIGNED_INT, usage);
+}
+
+bool Mesh::beginMeshData(const MeshData& data, const math::Vec4* boundingSphere, Buffer::Usage usage) {
+    if (!create()) return false;
+    const std::size_t vbytes = data.vertices.size() * sizeof(float);
+    const std::size_t ibytes = data.indices.size() * sizeof(unsigned int);
+    // allocate the stores without copying; layout, counts and the sphere are final from here on
+    setData(nullptr, static_cast<gl::GLsizeiptr>(vbytes), static_cast<gl::GLsizei>(data.vertexCount()),
+            standardAttribs(), usage);
+    boundingSphere_ = boundingSphere ? *boundingSphere : computeBoundingSphere(data);
+    if (!data.indices.empty())
+        setIndices(nullptr, static_cast<gl::GLsizei>(data.indices.size()), gl::GL_UNSIGNED_INT, usage);
+    uploadVertexBytes_ = 0;
+    uploadVertexTotal_ = vbytes;
+    uploadIndexBytes_ = 0;
+    uploadIndexTotal_ = ibytes;
+    return true;
+}
+
+bool Mesh::continueMeshData(const MeshData& data, std::size_t maxBytes) {
+    if (maxBytes == 0) maxBytes = 1;
+    if (uploadVertexBytes_ < uploadVertexTotal_) {
+        const std::size_t n = std::min(maxBytes, uploadVertexTotal_ - uploadVertexBytes_);
+        vbo_.bind();
+        vbo_.setSubData(static_cast<gl::GLintptr>(uploadVertexBytes_), static_cast<gl::GLsizeiptr>(n),
+                        reinterpret_cast<const char*>(data.vertices.data()) + uploadVertexBytes_);
+        uploadVertexBytes_ += n;
+        maxBytes -= std::min(maxBytes, n);
+    }
+    if (maxBytes > 0 && uploadVertexBytes_ >= uploadVertexTotal_ && uploadIndexBytes_ < uploadIndexTotal_) {
+        const std::size_t n = std::min(maxBytes, uploadIndexTotal_ - uploadIndexBytes_);
+        vao_.bind(); // the element buffer binding lives in the VAO state: keep it intact
+        ibo_.bind();
+        ibo_.setSubData(static_cast<gl::GLintptr>(uploadIndexBytes_), static_cast<gl::GLsizeiptr>(n),
+                        reinterpret_cast<const char*>(data.indices.data()) + uploadIndexBytes_);
+        uploadIndexBytes_ += n;
+    }
+    return !uploadPending();
 }
 
 void Mesh::setInstanceData(const math::Mat4* models, gl::GLsizei count, Buffer::Usage usage) {

@@ -7,6 +7,13 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- F51 mesh upload for streaming: `render::computeBoundingSphere()`, `Mesh::setMeshData(..., const Vec4*
+  boundingSphere)` (no vertex scan on the calling thread) and the sliced `beginMeshData()` /
+  `continueMeshData(maxBytes)` / `uploadPending()` upload. Backward compatible, test
+  `gl_smoke_mesh_upload`.
+
 ### Changed
 
 - `resolvePassOrder()` is stable: among ready passes the lowest declaration index runs first
