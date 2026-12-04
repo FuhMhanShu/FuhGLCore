@@ -27,6 +27,7 @@ struct MeshData {
 /// attribute — the same value Mesh::setData() derives. Pure CPU (no GL context needed), so a
 /// streaming worker can compute it and the GL thread skips the vertex scan (F51).
 math::Vec4 computeBoundingSphere(const MeshData& data);
+#define FUHGL_MESH_UPLOAD_F51 1 // feature macro: computeBoundingSphere, setMeshData sphere, begin/continueMeshData
 
 /// @brief Geometry: one VAO with a vertex buffer, an optional index buffer and
 /// optional per-instance model matrices (instanced rendering, F24).
