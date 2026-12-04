@@ -59,6 +59,7 @@ struct RenderGraph::Impl {
         bool feedback = false;
         bool enabled = true;
         bool passthrough = false; // F48
+        bool selfTargeted = false; // A5: callback binds its own target, no graph FBO
         Framebuffer fbo;
         // feedback inputs (read + write the same resource): the previous content is
         // copied into a hidden scratch resource before the pass runs, so the pass
@@ -204,6 +205,7 @@ struct RenderGraph::Impl {
             }
         }
         for (Pass& p : passes) {
+            if (p.selfTargeted) continue;
             bool allOutputs = true;
             for (const std::string& o : p.outputs) allOutputs = allOutputs && physical(findResource(o));
             if (allOutputs) attachPass(p);
@@ -304,6 +306,18 @@ bool RenderGraph::passEnabled(std::string_view name) const {
 void RenderGraph::setPassThrough(std::string_view name, bool passthrough) {
     const int i = impl_->findPass(name);
     if (i >= 0) impl_->passes[i].passthrough = passthrough;
+}
+
+void RenderGraph::setPassSelfTargeted(std::string_view name, bool selfTargeted) {
+    const int i = impl_->findPass(name);
+    if (i < 0 || impl_->passes[i].selfTargeted == selfTargeted) return;
+    impl_->passes[i].selfTargeted = selfTargeted;
+    impl_->planValid = false;
+}
+
+bool RenderGraph::passSelfTargeted(std::string_view name) const {
+    const int i = impl_->findPass(name);
+    return i >= 0 && impl_->passes[i].selfTargeted;
 }
 
 std::string RenderGraph::resolve(std::string_view name) const {
@@ -426,7 +440,7 @@ bool RenderGraph::compile() {
     }
     // one FBO per pass with its outputs attached
     for (Impl::Pass& p : im.passes) {
-        if (p.outputs.empty()) continue;
+        if (p.outputs.empty() || p.selfTargeted) continue;
         p.fbo = Framebuffer();
         p.fbo.create();
         if (!im.aliasing && !im.attachPass(p)) return false;
@@ -476,10 +490,19 @@ void RenderGraph::execute() {
             const Impl::Resource& sc = im.resources[fb.scratch];
             fb.srcFbo.blitTo(fb.dstFbo, sc.w, sc.h, sc.w, sc.h, gl::GL_COLOR_BUFFER_BIT, false);
         }
-        if (p.outputs.empty()) {
-            // pass without render targets: the callback binds its own target (e.g. the
-            // pipeline output) — run it with the graph base size
-            PassContext ctx{*this, pi, im.baseW, im.baseH};
+        if (p.outputs.empty() || p.selfTargeted) {
+            // pass without graph-owned render targets: the callback binds its own target
+            // (e.g. the pipeline output, a G-buffer, shadow maps). Size = first declared
+            // output, else the graph base size.
+            int w = im.baseW, h = im.baseH;
+            if (!p.outputs.empty()) {
+                const int fo = im.findResource(p.outputs[0]);
+                if (fo >= 0) {
+                    w = im.resources[static_cast<std::size_t>(fo)].w;
+                    h = im.resources[static_cast<std::size_t>(fo)].h;
+                }
+            }
+            PassContext ctx{*this, pi, w, h};
             p.fn(ctx);
             continue;
         }

@@ -9,6 +9,14 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- **F50 render graph: self-targeted passes** (`render/graph.hpp`, opt-in, backward compatible):
+  `setPassSelfTargeted(pass)` / `passSelfTargeted(pass)` — the pass is ordered, culled and
+  introspected through its declared inputs/outputs, but the graph creates and binds no FBO;
+  the callback renders into its own target (MSAA G-buffer, shadow maps, reflection FBO).
+  Outputs may be declare-only externals (`addExternal(name, nullptr, w, h)`). Prerequisite
+  for FuhGlGraphics' whole-frame render graph (A5 steps 1–2). Feature macro
+  `FUHGL_RENDER_GRAPH_F50`. Test: `gl_smoke_graph.cpp` (28/28 GL smoke tests green on Mesa
+  llvmpipe, `fuhgl_tests` 39 794 checks).
 - **F49 GpuCuller distance bands** (`render/culling.hpp`): `cull(viewProj, cameraPos)` with `setDistanceRange(min, max)` keeps only instances whose sphere centre lies in the camera-distance band — one culler per LOD level partitions the instances exactly (used by FuhGlGraphics LOD instance batches); `setBoundingSphere()` shares the sphere between levels. `cull(viewProj)` unchanged. Feature macro `FUHGL_GPU_CULLER_F49`. Test: `gl_smoke_culling.cpp`.
 - **F48 render graph: pass-through bypass, read validation, transient aliasing** (`render/graph.hpp`,
   all opt-in, F31 behavior unchanged by default): `setPassThrough()` makes a disabled pass
