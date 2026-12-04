@@ -34,6 +34,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -57,6 +58,7 @@ struct GraphPassDef {
 /// @brief Resolves the execution order of the passes: an edge A -> B exists when B
 /// reads a resource that A writes (a resource may have several writers — ping-pong
 /// targets; they are ordered by declaration). Feedback self-edges are ignored.
+/// Deterministic: among passes that are ready, the lowest declaration index runs first.
 /// @return false on a dependency cycle. `orderOut` receives pass indices in execution order.
 inline bool resolvePassOrder(const std::vector<GraphPassDef>& passes, std::vector<int>& orderOut) {
     const std::size_t n = passes.size();
@@ -92,16 +94,18 @@ inline bool resolvePassOrder(const std::vector<GraphPassDef>& passes, std::vecto
             }
         }
     }
-    // Kahn's algorithm
-    std::vector<int> queue;
+    // Kahn's algorithm, stable: among the passes that are ready, the one declared first runs
+    // first, so independent passes keep their declaration order (a LIFO queue used to push
+    // an early independent pass behind the whole chain of a later one)
+    std::set<int> ready;
     for (std::size_t i = 0; i < n; ++i)
-        if (indeg[i] == 0) queue.push_back(static_cast<int>(i));
-    while (!queue.empty()) {
-        const int p = queue.back();
-        queue.pop_back();
+        if (indeg[i] == 0) ready.insert(static_cast<int>(i));
+    while (!ready.empty()) {
+        const int p = *ready.begin();
+        ready.erase(ready.begin());
         orderOut.push_back(p);
         for (int nxt : adj[p])
-            if (--indeg[nxt] == 0) queue.push_back(nxt);
+            if (--indeg[nxt] == 0) ready.insert(nxt);
     }
     return orderOut.size() == n; // false when a cycle remains
 }
