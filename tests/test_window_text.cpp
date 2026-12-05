@@ -25,9 +25,9 @@ void runWindowTextTests() {
     // UTF-8 encoding of every length class
     std::string s;
     textutil::appendUtf8(s, U'A');
-    textutil::appendUtf8(s, U'ä');   // ä
-    textutil::appendUtf8(s, U'€');   // €
-    textutil::appendUtf8(s, U'\U0001F600'); // 😀
+    textutil::appendUtf8(s, U'\u00E4');   // a-umlaut
+    textutil::appendUtf8(s, U'\u20AC');   // euro
+    textutil::appendUtf8(s, U'\U0001F600'); // emoji
     CHECK(s == "A\xC3\xA4\xE2\x82\xAC\xF0\x9F\x98\x80");
     std::string bad;
     textutil::appendUtf8(bad, 0xD800); // lone surrogate
@@ -43,8 +43,8 @@ void runWindowTextTests() {
 
     // keysyms: ASCII, Latin-1, direct Unicode, keypad, non-text keys
     CHECK(textutil::keysymToCodepoint('a') == U'a' && textutil::keysymToCodepoint('~') == U'~');
-    CHECK(textutil::keysymToCodepoint(0xE4) == U'ä');                // adiaeresis
-    CHECK(textutil::keysymToCodepoint(0x01000000 + 0x20AC) == U'€'); // Unicode keysym
+    CHECK(textutil::keysymToCodepoint(0xE4) == U'\u00E4');                // adiaeresis
+    CHECK(textutil::keysymToCodepoint(0x01000000 + 0x20AC) == U'\u20AC'); // Unicode keysym
     CHECK(textutil::keysymToCodepoint(0x01000000 + 0x1F600) == U'\U0001F600');
     CHECK(textutil::keysymToCodepoint(0xFFB5) == U'5' && textutil::keysymToCodepoint(0xFFAB) == U'+'); // keypad
     CHECK(textutil::keysymToCodepoint(0xFF0D) == 0 && textutil::keysymToCodepoint(0xFFE1) == 0);        // Return, Shift_L
