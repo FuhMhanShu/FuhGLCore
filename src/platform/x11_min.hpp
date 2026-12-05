@@ -128,6 +128,38 @@ struct XClientMessageEvent {
         long l[5];
     } data;
 };
+struct XSelectionRequestEvent {
+    int type;
+    unsigned long serial;
+    int send_event;
+    Display* display;
+    XWindow owner;
+    XWindow requestor;
+    Atom selection;
+    Atom target;
+    Atom property;
+    Time_ time;
+};
+struct XSelectionEvent {
+    int type;
+    unsigned long serial;
+    int send_event;
+    Display* display;
+    XWindow requestor;
+    Atom selection;
+    Atom target;
+    Atom property;
+    Time_ time;
+};
+struct XSelectionClearEvent {
+    int type;
+    unsigned long serial;
+    int send_event;
+    Display* display;
+    XWindow window;
+    Atom selection;
+    Time_ time;
+};
 union XEvent {
     int type;
     XAnyEvent xany;
@@ -136,6 +168,9 @@ union XEvent {
     XMotionEvent xmotion;
     XConfigureEvent xconfigure;
     XClientMessageEvent xclient;
+    XSelectionRequestEvent xselectionrequest;
+    XSelectionEvent xselection;
+    XSelectionClearEvent xselectionclear;
     long pad[24];
 };
 
@@ -143,6 +178,7 @@ union XEvent {
 enum : int {
     X11_KeyPress = 2, X11_KeyRelease = 3, X11_ButtonPress = 4, X11_ButtonRelease = 5,
     X11_MotionNotify = 6, X11_ConfigureNotify = 22, X11_ClientMessage = 33, X11_DestroyNotify = 17,
+    X11_SelectionClear = 29, X11_SelectionRequest = 30, X11_SelectionNotify = 31,
 };
 enum : long {
     X11_KeyPressMask = 1L << 0, X11_KeyReleaseMask = 1L << 1,
@@ -152,8 +188,18 @@ enum : long {
 enum : unsigned long { X11_CWEventMask = 1UL << 11, X11_CWColormap = 1UL << 13 };
 enum : int { X11_InputOutput = 1, X11_AllocNone = 0 };
 enum : unsigned int { X11_Button1 = 1, X11_Button2 = 2, X11_Button3 = 3, X11_Button4 = 4, X11_Button5 = 5 };
+enum : unsigned int { X11_ShiftMask = 1, X11_LockMask = 2, X11_ControlMask = 4, X11_Mod1Mask = 8, X11_Mod5Mask = 128 };
+enum : int { X11_PropModeReplace = 0 };
+enum : unsigned long { X11_XA_ATOM = 4, X11_XA_STRING = 31, X11_CurrentTime = 0 };
+// cursor-font shape ids (X11/cursorfont.h)
+enum : unsigned int { XC_left_ptr_ = 68, XC_xterm_ = 152, XC_hand2_ = 60, XC_crosshair_ = 34,
+                      XC_sb_h_double_arrow_ = 108, XC_sb_v_double_arrow_ = 116, XC_fleur_ = 52 };
 // --- keysyms (subset) -----------------------------------------------------------
 enum : unsigned long {
+    XK_Return_ = 0xFF0D, XK_BackSpace_ = 0xFF08, XK_Tab_ = 0xFF09, XK_Delete_ = 0xFFFF, XK_Insert_ = 0xFF63,
+    XK_Home_ = 0xFF50, XK_End_ = 0xFF57, XK_Page_Up_ = 0xFF55, XK_Page_Down_ = 0xFF56,
+    XK_KP_Enter_ = 0xFF8D, XK_Alt_L_ = 0xFFE9, XK_Alt_R_ = 0xFFEA, XK_ISO_Level3_Shift_ = 0xFE03,
+    XK_F1_ = 0xFFBE,
     XK_Escape_ = 0xFF1B, XK_space_ = 0x0020,
     XK_Left_ = 0xFF51, XK_Up_ = 0xFF52, XK_Right_ = 0xFF53, XK_Down_ = 0xFF54,
     XK_Shift_L_ = 0xFFE1, XK_Shift_R_ = 0xFFE2, XK_Control_L_ = 0xFFE3, XK_Control_R_ = 0xFFE4,
@@ -193,6 +239,19 @@ using XInternAtomFn = Atom (*)(Display*, const char*, Bool_);
 using XSetWMProtocolsFn = int (*)(Display*, XWindow, Atom*, int);
 using XFreeFn = int (*)(void*);
 using XLookupKeysymFn = unsigned long (*)(XKeyEvent*, int);
+using XkbKeycodeToKeysymFn = unsigned long (*)(Display*, unsigned int, int, int);
+using XSetSelectionOwnerFn = int (*)(Display*, Atom, XWindow, Time_);
+using XGetSelectionOwnerFn = XWindow (*)(Display*, Atom);
+using XConvertSelectionFn = int (*)(Display*, Atom, Atom, Atom, XWindow, Time_);
+using XChangePropertyFn = int (*)(Display*, XWindow, Atom, Atom, int, int, const unsigned char*, int);
+using XGetWindowPropertyFn = int (*)(Display*, XWindow, Atom, long, long, Bool_, Atom, Atom*, int*, unsigned long*, unsigned long*, unsigned char**);
+using XDeletePropertyFn = int (*)(Display*, XWindow, Atom);
+using XSendEventFn = int (*)(Display*, XWindow, Bool_, long, XEvent*);
+using XCheckTypedWindowEventFn = Bool_ (*)(Display*, XWindow, int, XEvent*);
+using XFlushFn = int (*)(Display*);
+using XCreateFontCursorFn = Cursor (*)(Display*, unsigned int);
+using XDefineCursorFn = int (*)(Display*, XWindow, Cursor);
+using XFreeCursorFn = int (*)(Display*, Cursor);
 
 using GlXChooseFBConfigFn = GLXFBConfig* (*)(Display*, int, const int*, int*);
 using GlXGetVisualFromFBConfigFn = XVisualInfo* (*)(Display*, GLXFBConfig);

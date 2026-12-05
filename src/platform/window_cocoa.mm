@@ -5,6 +5,8 @@
 #include "fuhgl/window.hpp"
 #include "fuhgl/gl/loader.hpp"
 
+#include "text_util.hpp"
+
 #import <Cocoa/Cocoa.h>
 
 #include <chrono>
@@ -25,6 +27,20 @@ Key mapKeyCode(unsigned short keyCode) {
         case 0x3C: return Key::RightShift;
         case 0x3B: return Key::LeftControl;
         case 0x3E: return Key::RightControl;
+        case 0x24: case 0x4C: return Key::Enter;     // kVK_Return / kVK_ANSI_KeypadEnter
+        case 0x33: return Key::Backspace;            // kVK_Delete
+        case 0x30: return Key::Tab;
+        case 0x75: return Key::Delete;               // kVK_ForwardDelete
+        case 0x72: return Key::Insert;               // kVK_Help
+        case 0x73: return Key::Home;
+        case 0x77: return Key::End;
+        case 0x74: return Key::PageUp;
+        case 0x79: return Key::PageDown;
+        case 0x3A: return Key::LeftAlt;              // kVK_Option
+        case 0x3D: return Key::RightAlt;
+        case 0x7A: return Key::F1;  case 0x78: return Key::F2;  case 0x63: return Key::F3;  case 0x76: return Key::F4;
+        case 0x60: return Key::F5;  case 0x61: return Key::F6;  case 0x62: return Key::F7;  case 0x64: return Key::F8;
+        case 0x65: return Key::F9;  case 0x6D: return Key::F10; case 0x67: return Key::F11; case 0x6F: return Key::F12;
         case 0x00: return Key::A; case 0x0B: return Key::B; case 0x08: return Key::C;
         case 0x02: return Key::D; case 0x0E: return Key::E; case 0x03: return Key::F;
         case 0x05: return Key::G; case 0x04: return Key::H; case 0x22: return Key::I;
@@ -60,6 +76,8 @@ struct Window::Impl {
     CursorPosCallback onCursorPos;
     ScrollCallback onScroll;
     CloseCallback onClose;
+    CharCallback onChar;
+    NSCursor* cursor = nil; // F52: re-applied on mouse moves (AppKit resets it otherwise)
 };
 
 Window::Window() : impl_(std::make_unique<Impl>()) {}
@@ -172,6 +190,34 @@ void Window::pollEvents() {
                                    : ev.isARepeat ? Action::Repeat : Action::Press;
                         impl_->onKey(key, a);
                     }
+                    if (ev.type == NSEventTypeKeyDown && impl_->onChar &&
+                        !(ev.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl))) {
+                        NSString* chars = ev.characters; // layout / Option / dead-key composed text
+                        for (NSUInteger i = 0; i < chars.length; ++i) {
+                            char32_t cp = [chars characterAtIndex:i];
+                            if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < chars.length) {
+                                const char32_t lo = [chars characterAtIndex:i + 1];
+                                if (lo >= 0xDC00 && lo <= 0xDFFF) { cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00); ++i; }
+                            }
+                            // skip controls, lone surrogates and AppKit's function-key range (arrows etc.)
+                            if (cp >= 0x20 && cp != 0x7F && !(cp >= 0x80 && cp < 0xA0) && !(cp >= 0xD800 && cp <= 0xDFFF) &&
+                                !(cp >= 0xF700 && cp <= 0xF8FF))
+                                impl_->onChar(cp);
+                        }
+                    }
+                    break;
+                }
+                case NSEventTypeFlagsChanged: {
+                    // modifier keys arrive as flag changes, not key down/up
+                    const Key key = mapKeyCode(ev.keyCode);
+                    if (key != Key::Unknown && impl_->onKey) {
+                        NSEventModifierFlags f = ev.modifierFlags;
+                        bool down = false;
+                        if (key == Key::LeftShift || key == Key::RightShift) down = (f & NSEventModifierFlagShift) != 0;
+                        else if (key == Key::LeftControl || key == Key::RightControl) down = (f & NSEventModifierFlagControl) != 0;
+                        else if (key == Key::LeftAlt || key == Key::RightAlt) down = (f & NSEventModifierFlagOption) != 0;
+                        impl_->onKey(key, down ? Action::Press : Action::Release);
+                    }
                     break;
                 }
                 case NSEventTypeLeftMouseDown: case NSEventTypeLeftMouseUp:
@@ -189,6 +235,7 @@ void Window::pollEvents() {
                     break;
                 }
                 case NSEventTypeMouseMoved: {
+                    if (impl_->cursor) [impl_->cursor set];
                     if (impl_->onCursorPos) {
                         NSPoint p = [ev locationInWindow];
                         impl_->onCursorPos(p.x, impl_->height - p.y);
@@ -238,6 +285,39 @@ void Window::setTitle(std::string_view title) {
     if (!impl_->window) return;
     std::string t(title);
     [impl_->window setTitle:[NSString stringWithUTF8String:t.c_str()]];
+}
+
+void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
+
+bool Window::setClipboardText(std::string_view utf8) {
+    @autoreleasepool {
+        std::string t(utf8);
+        NSString* str = [NSString stringWithUTF8String:t.c_str()];
+        if (!str) return false;
+        NSPasteboard* pb = [NSPasteboard generalPasteboard];
+        [pb clearContents];
+        return [pb setString:str forType:NSPasteboardTypeString] == YES;
+    }
+}
+
+std::string Window::clipboardText() const {
+    @autoreleasepool {
+        NSString* str = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
+        return str ? std::string([str UTF8String]) : std::string();
+    }
+}
+
+void Window::setCursorShape(CursorShape shape) {
+    switch (shape) {
+        case CursorShape::IBeam: impl_->cursor = [NSCursor IBeamCursor]; break;
+        case CursorShape::Hand: impl_->cursor = [NSCursor pointingHandCursor]; break;
+        case CursorShape::Crosshair: impl_->cursor = [NSCursor crosshairCursor]; break;
+        case CursorShape::ResizeHorizontal: impl_->cursor = [NSCursor resizeLeftRightCursor]; break;
+        case CursorShape::ResizeVertical: impl_->cursor = [NSCursor resizeUpDownCursor]; break;
+        case CursorShape::ResizeAll: impl_->cursor = [NSCursor openHandCursor]; break;
+        default: impl_->cursor = [NSCursor arrowCursor]; break;
+    }
+    [impl_->cursor set];
 }
 
 void Window::setResizeCallback(ResizeCallback cb) { impl_->onResize = std::move(cb); }

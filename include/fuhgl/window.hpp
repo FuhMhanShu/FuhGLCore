@@ -11,7 +11,10 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
+
+#define FUHGL_WINDOW_TEXT_F52 1 // feature macro: setCharCallback, clipboard, setCursorShape, extended Key set
 
 namespace fuhgl {
 
@@ -23,6 +26,9 @@ enum class Key : int {
     Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
     Left, Right, Up, Down,
     LeftShift, RightShift, LeftControl, RightControl,
+    // F52: editing / navigation keys (appended: the values above are unchanged)
+    Enter, Backspace, Delete, Insert, Tab, Home, End, PageUp, PageDown, LeftAlt, RightAlt,
+    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
 };
 
 /// @brief Key/button action.
@@ -30,6 +36,9 @@ enum class Action : int { Press = 0, Release = 1, Repeat = 2 };
 
 /// @brief Mouse buttons.
 enum class MouseButton : int { Left = 0, Right = 1, Middle = 2 };
+
+/// @brief F52: cursor appearance over the client area (setCursorShape()).
+enum class CursorShape : int { Arrow = 0, IBeam, Hand, Crosshair, ResizeHorizontal, ResizeVertical, ResizeAll };
 
 /// @brief Creation hints for Window::create().
 struct WindowHints {
@@ -54,6 +63,9 @@ public:
     using CursorPosCallback = std::function<void(double xpos, double ypos)>;
     using ScrollCallback = std::function<void(double xoffset, double yoffset)>;
     using CloseCallback = std::function<void()>;
+    /// @brief F52: one Unicode code point of typed text (layout/shift/AltGr applied, never a
+    /// control character, not sent while Ctrl/Alt are held). Key events are independent of it.
+    using CharCallback = std::function<void(char32_t codepoint)>;
 
     Window();
     ~Window();
@@ -93,6 +105,19 @@ public:
     void setCursorPosCallback(CursorPosCallback cb);
     void setScrollCallback(ScrollCallback cb);
     void setCloseCallback(CloseCallback cb);
+    void setCharCallback(CharCallback cb); ///< F52
+
+    // --- F52: text clipboard + cursor shape --------------------------------------------
+    /// @brief Puts UTF-8 text on the system clipboard. Win32 / Cocoa / X11 use the OS clipboard;
+    /// the Wayland and surfaceless backends keep an in-process clipboard (copy/paste inside the
+    /// application works, other applications do not see it). Returns false when the text could
+    /// not be stored at all.
+    bool setClipboardText(std::string_view utf8);
+    /// @brief The clipboard text as UTF-8 ("" when empty or not text). X11 asks the selection
+    /// owner and waits up to ~0.5 s; text above the X11 property limit (INCR) is not supported.
+    std::string clipboardText() const;
+    /// @brief Cursor over the client area (Win32/Cocoa/X11; a no-op on Wayland/surfaceless).
+    void setCursorShape(CursorShape shape);
 
 private:
     std::unique_ptr<Impl> impl_;

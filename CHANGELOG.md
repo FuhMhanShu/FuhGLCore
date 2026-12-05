@@ -9,6 +9,7 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- F52 window text support: `Window::setCharCallback()`, `setClipboardText()/clipboardText()`, `setCursorShape()`, extended `Key` set (Enter, Backspace, Delete, Insert, Tab, Home, End, PageUp/Down, Alt, F1–F12); feature macro `FUHGL_WINDOW_TEXT_F52`; implemented for X11, Win32, Cocoa, Wayland (US-layout text, in-process clipboard) and unsupported/surfaceless stubs. Fixes: Wayland letter key mapping, Win32 Shift/Ctrl/Alt side. Tests `test_window_text`, `window_x11_text` (Xvfb).
 - F51 mesh upload for streaming: `render::computeBoundingSphere()`, `Mesh::setMeshData(..., const Vec4*
   boundingSphere)` (no vertex scan on the calling thread) and the sliced `beginMeshData()` /
   `continueMeshData(maxBytes)` / `uploadPending()` upload. Backward compatible, test

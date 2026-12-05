@@ -5,6 +5,8 @@
 #include "fuhgl/window.hpp"
 #include "fuhgl/gl/loader.hpp"
 
+#include "text_util.hpp"
+
 #ifndef WIN32_LEAN_AND_MEAN
     #define WIN32_LEAN_AND_MEAN
 #endif
@@ -12,6 +14,7 @@
 #include <windowsx.h> // GET_X_LPARAM / GET_Y_LPARAM / GET_WHEEL_DELTA_WPARAM
 
 #include <chrono>
+#include <cstring>
 #include <string>
 
 namespace fuhgl {
@@ -33,13 +36,17 @@ struct Window::Impl {
     CursorPosCallback onCursorPos;
     ScrollCallback onScroll;
     CloseCallback onClose;
+    CharCallback onChar;
+    wchar_t highSurrogate = 0; // pending first half of a surrogate pair (WM_CHAR)
+    HCURSOR cursor = nullptr;  // F52: shape applied on WM_SETCURSOR over the client area
 };
 
 namespace {
 
 constexpr const wchar_t* kClassName = L"FuhGLCoreWindow";
 
-Key mapVKey(WPARAM vk) {
+Key mapVKey(WPARAM vk, LPARAM lParam) {
+    const bool extended = (lParam & (1 << 24)) != 0;
     switch (vk) {
         case VK_ESCAPE: return Key::Escape;
         case VK_SPACE: return Key::Space;
@@ -51,8 +58,26 @@ Key mapVKey(WPARAM vk) {
         case VK_RSHIFT: return Key::RightShift;
         case VK_LCONTROL: return Key::LeftControl;
         case VK_RCONTROL: return Key::RightControl;
+        // WM_KEYDOWN reports the generic VK_SHIFT/CONTROL/MENU: the side comes from scan code / extended bit
+        case VK_SHIFT:
+            return MapVirtualKeyW(static_cast<UINT>((lParam >> 16) & 0xFF), MAPVK_VSC_TO_VK_EX) == VK_RSHIFT ? Key::RightShift
+                                                                                                          : Key::LeftShift;
+        case VK_CONTROL: return extended ? Key::RightControl : Key::LeftControl;
+        case VK_MENU: return extended ? Key::RightAlt : Key::LeftAlt;
+        case VK_LMENU: return Key::LeftAlt;
+        case VK_RMENU: return Key::RightAlt;
+        case VK_RETURN: return Key::Enter;
+        case VK_BACK: return Key::Backspace;
+        case VK_TAB: return Key::Tab;
+        case VK_DELETE: return Key::Delete;
+        case VK_INSERT: return Key::Insert;
+        case VK_HOME: return Key::Home;
+        case VK_END: return Key::End;
+        case VK_PRIOR: return Key::PageUp;
+        case VK_NEXT: return Key::PageDown;
         default: break;
     }
+    if (vk >= VK_F1 && vk <= VK_F12) return static_cast<Key>(static_cast<int>(Key::F1) + static_cast<int>(vk - VK_F1));
     if (vk >= 'A' && vk <= 'Z') return static_cast<Key>(static_cast<int>(Key::A) + (vk - 'A'));
     if (vk >= '0' && vk <= '9') return static_cast<Key>(static_cast<int>(Key::Digit0) + (vk - '0'));
     return Key::Unknown;
@@ -72,15 +97,35 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             if (impl->onResize) impl->onResize(impl->width, impl->height);
             return 0;
         case WM_KEYDOWN:
-        case WM_KEYUP: {
-            const Key key = mapVKey(wParam);
+        case WM_KEYUP:
+        case WM_SYSKEYDOWN:
+        case WM_SYSKEYUP: {
+            const bool up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+            const Key key = mapVKey(wParam, lParam);
             if (key != Key::Unknown && impl->onKey) {
-                Action action = msg == WM_KEYUP ? Action::Release
-                                                : ((lParam & (1 << 30)) ? Action::Repeat : Action::Press);
+                Action action = up ? Action::Release : ((lParam & (1 << 30)) ? Action::Repeat : Action::Press);
                 impl->onKey(key, action);
             }
+            // system keys (Alt, Alt+F4, F10) keep their default handling
+            return (msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP) ? DefWindowProcW(hwnd, msg, wParam, lParam) : 0;
+        }
+        case WM_CHAR: {
+            const wchar_t c = static_cast<wchar_t>(wParam);
+            if (c >= 0xD800 && c <= 0xDBFF) { impl->highSurrogate = c; return 0; }
+            char32_t cp = c;
+            if (c >= 0xDC00 && c <= 0xDFFF) {
+                cp = impl->highSurrogate ? 0x10000 + ((impl->highSurrogate - 0xD800) << 10) + (c - 0xDC00) : 0xFFFD;
+            }
+            impl->highSurrogate = 0;
+            if (cp >= 0x20 && cp != 0x7F && !(cp >= 0x80 && cp < 0xA0) && impl->onChar) impl->onChar(cp);
             return 0;
         }
+        case WM_SETCURSOR:
+            if (LOWORD(lParam) == HTCLIENT && impl->cursor) {
+                SetCursor(impl->cursor);
+                return TRUE;
+            }
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
         case WM_LBUTTONDOWN: case WM_LBUTTONUP:
         case WM_RBUTTONDOWN: case WM_RBUTTONUP:
         case WM_MBUTTONDOWN: case WM_MBUTTONUP: {
@@ -264,6 +309,49 @@ void Window::setTitle(std::string_view title) {
     if (!impl_->hwnd) return;
     std::wstring w(title.begin(), title.end());
     SetWindowTextW(impl_->hwnd, w.c_str());
+}
+
+void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
+
+bool Window::setClipboardText(std::string_view utf8) {
+    if (!impl_->hwnd || !OpenClipboard(impl_->hwnd)) return false;
+    const std::u16string w = textutil::utf8ToUtf16(utf8);
+    const SIZE_T bytes = (w.size() + 1) * sizeof(char16_t);
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    bool ok = false;
+    if (mem) {
+        void* dst = GlobalLock(mem);
+        if (dst) {
+            std::memcpy(dst, w.c_str(), bytes);
+            GlobalUnlock(mem);
+            EmptyClipboard();
+            ok = SetClipboardData(CF_UNICODETEXT, mem) != nullptr;
+        }
+        if (!ok) GlobalFree(mem);
+    }
+    CloseClipboard();
+    return ok;
+}
+
+std::string Window::clipboardText() const {
+    std::string out;
+    if (!impl_->hwnd || !IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(impl_->hwnd)) return out;
+    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+        if (const char16_t* p = static_cast<const char16_t*>(GlobalLock(h))) {
+            out = textutil::utf16ToUtf8(p);
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    return out;
+}
+
+void Window::setCursorShape(CursorShape shape) {
+    static const int kIds[] = {32512, 32513, 32649, 32515, 32644, 32645, 32646}; // ARROW IBEAM HAND CROSS SIZEWE SIZENS SIZEALL
+    const int i = static_cast<int>(shape);
+    if (i < 0 || i >= 7) return;
+    impl_->cursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(kIds[i]));
+    if (impl_->cursor) SetCursor(impl_->cursor);
 }
 
 void Window::setResizeCallback(ResizeCallback cb) { impl_->onResize = std::move(cb); }

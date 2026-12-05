@@ -15,6 +15,8 @@
 #include "fuhgl/window.hpp"
 #include "fuhgl/gl/loader.hpp"
 
+#include "text_util.hpp"
+
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -307,15 +309,29 @@ Key mapEvdev(uint32_t evdev) {
         case 54: return Key::RightShift;
         case 29: return Key::LeftControl;
         case 97: return Key::RightControl;
+        case 28: case 96: return Key::Enter;
+        case 14: return Key::Backspace;
+        case 15: return Key::Tab;
+        case 111: return Key::Delete;
+        case 110: return Key::Insert;
+        case 102: return Key::Home;
+        case 107: return Key::End;
+        case 104: return Key::PageUp;
+        case 109: return Key::PageDown;
+        case 56: return Key::LeftAlt;
+        case 100: return Key::RightAlt;
         default: break;
     }
-    // letters: evdev KEY_Q..KEY_P = 16..25, KEY_A..KEY_L = 30..38, KEY_Z..KEY_M = 44..50
-    if (evdev >= 16 && evdev <= 25) return static_cast<Key>(static_cast<int>(Key::Q) + (evdev - 16));
-    if (evdev >= 30 && evdev <= 38) return static_cast<Key>(static_cast<int>(Key::A) + (evdev - 30));
-    if (evdev >= 44 && evdev <= 50) return static_cast<Key>(static_cast<int>(Key::Z) + (evdev - 44));
+    // letters: evdev rows are keyboard-ordered (KEY_Q..P = 16..25, KEY_A..L = 30..38, KEY_Z..M = 44..50)
+    static const char kRowQ[] = "qwertyuiop", kRowA[] = "asdfghjkl", kRowZ[] = "zxcvbnm";
+    if (evdev >= 16 && evdev <= 25) return static_cast<Key>(static_cast<int>(Key::A) + (kRowQ[evdev - 16] - 'a'));
+    if (evdev >= 30 && evdev <= 38) return static_cast<Key>(static_cast<int>(Key::A) + (kRowA[evdev - 30] - 'a'));
+    if (evdev >= 44 && evdev <= 50) return static_cast<Key>(static_cast<int>(Key::A) + (kRowZ[evdev - 44] - 'a'));
     // digits: KEY_1..KEY_9 = 2..10, KEY_0 = 11
     if (evdev >= 2 && evdev <= 10) return static_cast<Key>(static_cast<int>(Key::Digit1) + (evdev - 2));
     if (evdev == 11) return Key::Digit0;
+    if (evdev >= 59 && evdev <= 68) return static_cast<Key>(static_cast<int>(Key::F1) + (evdev - 59)); // KEY_F1..F10
+    if (evdev == 87 || evdev == 88) return static_cast<Key>(static_cast<int>(Key::F11) + (evdev - 87));
     return Key::Unknown;
 }
 
@@ -348,6 +364,9 @@ struct Window::Impl {
     CursorPosCallback onCursorPos;
     ScrollCallback onScroll;
     CloseCallback onClose;
+    CharCallback onChar;
+    bool shiftDown = false, ctrlDown = false, altDown = false; // for the xkb-less US-layout text fallback
+    std::string clipboard;                                      // in-process clipboard
 };
 
 // wayland listeners (C callbacks) ------------------------------------------------
@@ -424,6 +443,14 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t, uint32_t, uint32_t key, uin
     auto* impl = static_cast<Window::Impl*>(data);
     const Key k = mapEvdev(key);
     if (k != Key::Unknown && impl->onKey) impl->onKey(k, state == 1 ? Action::Press : Action::Release);
+    if (k == Key::LeftShift || k == Key::RightShift) impl->shiftDown = state != 0;
+    if (k == Key::LeftControl || k == Key::RightControl) impl->ctrlDown = state != 0;
+    if (k == Key::LeftAlt) impl->altDown = state != 0;
+    // Text without xkb: US layout only (a layout-aware path needs the compositor's keymap).
+    if (state != 0 && impl->onChar && !impl->ctrlDown && !impl->altDown) {
+        const char32_t cp = textutil::evdevToAscii(key, impl->shiftDown);
+        if (cp) impl->onChar(cp);
+    }
 }
 void keyboardNoop(void*, wl_keyboard*, uint32_t, wl_surface*, wl_array*) {}
 void keyboardKeymap(void*, wl_keyboard*, uint32_t, int32_t, uint32_t) {}
@@ -624,6 +651,11 @@ void Window::setTitle(std::string_view title) {
                                 &kXdgToplevelIface, 1, 0, t.c_str());
     }
 }
+
+void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
+bool Window::setClipboardText(std::string_view utf8) { impl_->clipboard.assign(utf8); return true; } // in-process
+std::string Window::clipboardText() const { return impl_->clipboard; }
+void Window::setCursorShape(CursorShape) {} // wl_pointer.set_cursor needs a cursor-theme surface: not implemented
 
 void Window::setResizeCallback(ResizeCallback cb) { impl_->onResize = std::move(cb); }
 void Window::setKeyCallback(KeyCallback cb) { impl_->onKey = std::move(cb); }
