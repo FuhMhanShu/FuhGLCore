@@ -32,5 +32,9 @@ void Window::setMouseButtonCallback(MouseButtonCallback) {}
 void Window::setCursorPosCallback(CursorPosCallback) {}
 void Window::setScrollCallback(ScrollCallback) {}
 void Window::setCloseCallback(CloseCallback) {}
+void Window::setCharCallback(CharCallback) {}
+bool Window::setClipboardText(std::string_view) { return false; }
+std::string Window::clipboardText() const { return {}; }
+void Window::setCursorShape(CursorShape) {}
 
 } // namespace fuhgl

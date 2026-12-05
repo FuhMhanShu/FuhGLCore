@@ -24,6 +24,7 @@ add_executable(fuhgl_tests
     test_effects.cpp
     test_lod.cpp
     test_simplify.cpp
+    test_window_text.cpp
 )
 target_link_libraries(fuhgl_tests PRIVATE fuhglcore)
 add_test(NAME fuhgl_tests COMMAND fuhgl_tests)
@@ -227,3 +228,12 @@ add_executable(fuhgl_gl_smoke_mesh_upload gl_smoke_mesh_upload.cpp)
 target_link_libraries(fuhgl_gl_smoke_mesh_upload PRIVATE fuhglcore)
 add_test(NAME gl_smoke_mesh_upload COMMAND fuhgl_gl_smoke_mesh_upload)
 set_tests_properties(gl_smoke_mesh_upload PROPERTIES SKIP_RETURN_CODE 77)
+
+# F52 window text on a real X11 server (Linux/X11 backend only; SKIPs without a display):
+# KeyPress -> char callback (layout levels), clipboard owner/requestor across two processes,
+# cursor shapes. Run it under Xvfb: `xvfb-run fuhgl_window_x11_text`.
+if(UNIX AND NOT APPLE AND NOT FUHGL_LINUX_BACKEND STREQUAL "EGL")
+    add_executable(fuhgl_window_x11_text window_x11_text.cpp)
+    target_link_libraries(fuhgl_window_x11_text PRIVATE fuhglcore ${CMAKE_DL_LIBS})
+    add_test(NAME window_x11_text COMMAND fuhgl_window_x11_text)
+endif()

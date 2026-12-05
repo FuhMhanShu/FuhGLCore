@@ -4,12 +4,14 @@
 #include "fuhgl/window.hpp"
 #include "fuhgl/gl/loader.hpp"
 
+#include "text_util.hpp"
 #include "x11_min.hpp"
 
 #include <chrono>
 #include <cstring>
 #include <dlfcn.h>
 #include <string>
+#include <thread>
 
 namespace fuhgl {
 namespace {
@@ -33,6 +35,19 @@ struct X11Api {
     XSetWMProtocolsFn XSetWMProtocols = nullptr;
     XFreeFn XFree = nullptr;
     XLookupKeysymFn XLookupKeysym = nullptr;
+    XkbKeycodeToKeysymFn XkbKeycodeToKeysym = nullptr;
+    XSetSelectionOwnerFn XSetSelectionOwner = nullptr;
+    XGetSelectionOwnerFn XGetSelectionOwner = nullptr;
+    XConvertSelectionFn XConvertSelection = nullptr;
+    XChangePropertyFn XChangeProperty = nullptr;
+    XGetWindowPropertyFn XGetWindowProperty = nullptr;
+    XDeletePropertyFn XDeleteProperty = nullptr;
+    XSendEventFn XSendEvent = nullptr;
+    XCheckTypedWindowEventFn XCheckTypedWindowEvent = nullptr;
+    XFlushFn XFlush = nullptr;
+    XCreateFontCursorFn XCreateFontCursor = nullptr;
+    XDefineCursorFn XDefineCursor = nullptr;
+    XFreeCursorFn XFreeCursor = nullptr;
     GlXChooseFBConfigFn glXChooseFBConfig = nullptr;
     GlXGetVisualFromFBConfigFn glXGetVisualFromFBConfig = nullptr;
     GlXCreateContextFn glXCreateContext = nullptr;
@@ -75,6 +90,19 @@ bool loadX11Api(X11Api& api) {
     load(api.libX11, "XSetWMProtocols", api.XSetWMProtocols);
     load(api.libX11, "XFree", api.XFree);
     load(api.libX11, "XLookupKeysym", api.XLookupKeysym);
+    load(api.libX11, "XkbKeycodeToKeysym", api.XkbKeycodeToKeysym);
+    load(api.libX11, "XSetSelectionOwner", api.XSetSelectionOwner);
+    load(api.libX11, "XGetSelectionOwner", api.XGetSelectionOwner);
+    load(api.libX11, "XConvertSelection", api.XConvertSelection);
+    load(api.libX11, "XChangeProperty", api.XChangeProperty);
+    load(api.libX11, "XGetWindowProperty", api.XGetWindowProperty);
+    load(api.libX11, "XDeleteProperty", api.XDeleteProperty);
+    load(api.libX11, "XSendEvent", api.XSendEvent);
+    load(api.libX11, "XCheckTypedWindowEvent", api.XCheckTypedWindowEvent);
+    load(api.libX11, "XFlush", api.XFlush);
+    load(api.libX11, "XCreateFontCursor", api.XCreateFontCursor);
+    load(api.libX11, "XDefineCursor", api.XDefineCursor);
+    load(api.libX11, "XFreeCursor", api.XFreeCursor);
 
     if (api.libGL) {
         load(api.libGL, "glXChooseFBConfig", api.glXChooseFBConfig);
@@ -109,8 +137,20 @@ Key mapKey(unsigned long keysym) {
         case XK_Shift_R_: return Key::RightShift;
         case XK_Control_L_: return Key::LeftControl;
         case XK_Control_R_: return Key::RightControl;
+        case XK_Return_: case XK_KP_Enter_: return Key::Enter;
+        case XK_BackSpace_: return Key::Backspace;
+        case XK_Tab_: return Key::Tab;
+        case XK_Delete_: return Key::Delete;
+        case XK_Insert_: return Key::Insert;
+        case XK_Home_: return Key::Home;
+        case XK_End_: return Key::End;
+        case XK_Page_Up_: return Key::PageUp;
+        case XK_Page_Down_: return Key::PageDown;
+        case XK_Alt_L_: return Key::LeftAlt;
+        case XK_Alt_R_: return Key::RightAlt;
         default: break;
     }
+    if (keysym >= XK_F1_ && keysym < XK_F1_ + 12) return static_cast<Key>(static_cast<int>(Key::F1) + static_cast<int>(keysym - XK_F1_));
     if (keysym >= 'a' && keysym <= 'z') return static_cast<Key>(static_cast<int>(Key::A) + (keysym - 'a'));
     if (keysym >= 'A' && keysym <= 'Z') return static_cast<Key>(static_cast<int>(Key::A) + (keysym - 'A'));
     if (keysym >= '0' && keysym <= '9') return static_cast<Key>(static_cast<int>(Key::Digit0) + (keysym - '0'));
@@ -137,6 +177,64 @@ struct Window::Impl {
     CursorPosCallback onCursorPos;
     ScrollCallback onScroll;
     CloseCallback onClose;
+    CharCallback onChar;
+
+    // F52: clipboard (we own CLIPBOARD while `ownsClipboard`) + cursors
+    Atom atomClipboard = 0, atomUtf8 = 0, atomTargets = 0, atomProperty = 0;
+    bool ownsClipboard = false;
+    std::string clipboard;
+    Cursor cursors[7] = {};
+
+    /// Typed text of a key press: level = shift + 2 * AltGr(Level3) in the event's effective group
+    /// (XkbKeycodeToKeysym; XLookupKeysym column 2/3 would be the *second group*, not AltGr).
+    unsigned long symbolAt(XKeyEvent& ke, int level) {
+        if (api.XkbKeycodeToKeysym) {
+            const int group = static_cast<int>((ke.state >> 13) & 3u);
+            unsigned long sym = api.XkbKeycodeToKeysym(display, ke.keycode, group, level);
+            if (sym == 0 && group != 0) sym = api.XkbKeycodeToKeysym(display, ke.keycode, 0, level);
+            return sym;
+        }
+        return api.XLookupKeysym ? api.XLookupKeysym(&ke, level & 1) : 0;
+    }
+    char32_t charOf(XKeyEvent& ke) {
+        if (ke.state & (X11_ControlMask | X11_Mod1Mask)) return 0;
+        const bool shift = (ke.state & X11_ShiftMask) != 0;
+        const bool altGr = (ke.state & X11_Mod5Mask) != 0;
+        unsigned long sym = symbolAt(ke, (shift ? 1 : 0) + (altGr ? 2 : 0));
+        if (sym == 0 && altGr) sym = symbolAt(ke, shift ? 1 : 0);
+        char32_t cp = textutil::keysymToCodepoint(sym);
+        // Caps Lock capitalises letters (and lower-cases them again with Shift)
+        if ((ke.state & X11_LockMask) && !altGr) {
+            const unsigned long base = symbolAt(ke, 0);
+            if (base >= 'a' && base <= 'z') cp = static_cast<char32_t>(shift ? base : base - 'a' + 'A');
+        }
+        return cp;
+    }
+
+    void answerSelectionRequest(const XSelectionRequestEvent& rq) {
+        XEvent reply{};
+        reply.xselection.type = X11_SelectionNotify;
+        reply.xselection.requestor = rq.requestor;
+        reply.xselection.selection = rq.selection;
+        reply.xselection.target = rq.target;
+        reply.xselection.time = rq.time;
+        reply.xselection.property = 0; // refused unless handled below
+        const Atom prop = rq.property ? rq.property : rq.target;
+        if (rq.selection == atomClipboard && ownsClipboard) {
+            if (rq.target == atomTargets) {
+                const Atom targets[] = {atomTargets, atomUtf8, X11_XA_STRING};
+                api.XChangeProperty(display, rq.requestor, prop, X11_XA_ATOM, 32, X11_PropModeReplace,
+                                    reinterpret_cast<const unsigned char*>(targets), 3);
+                reply.xselection.property = prop;
+            } else if (rq.target == atomUtf8 || rq.target == X11_XA_STRING) {
+                api.XChangeProperty(display, rq.requestor, prop, rq.target, 8, X11_PropModeReplace,
+                                    reinterpret_cast<const unsigned char*>(clipboard.data()), static_cast<int>(clipboard.size()));
+                reply.xselection.property = prop;
+            }
+        }
+        api.XSendEvent(display, rq.requestor, 0, 0, &reply);
+        api.XFlush(display);
+    }
 };
 
 Window::Window() : impl_(std::make_unique<Impl>()) {}
@@ -188,6 +286,11 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
     impl_->wmDelete = api.XInternAtom(impl_->display, "WM_DELETE_WINDOW", 0);
     api.XSetWMProtocols(impl_->display, impl_->window, &impl_->wmDelete, 1);
     api.XMapWindow(impl_->display, impl_->window);
+    impl_->atomClipboard = api.XInternAtom(impl_->display, "CLIPBOARD", 0);
+    impl_->atomUtf8 = api.XInternAtom(impl_->display, "UTF8_STRING", 0);
+    impl_->atomTargets = api.XInternAtom(impl_->display, "TARGETS", 0);
+    impl_->atomProperty = api.XInternAtom(impl_->display, "FUHGL_CLIPBOARD", 0);
+    impl_->ownsClipboard = false;
 
     // Create the GL context (core profile if requested, with legacy fallback).
     int ctxAttribs[] = {
@@ -242,6 +345,9 @@ void Window::destroy() {
         impl_->api.glXMakeCurrent(impl_->display, 0, nullptr);
         impl_->api.glXDestroyContext(impl_->display, impl_->context);
     }
+    if (impl_->display)
+        for (Cursor& c : impl_->cursors)
+            if (c && impl_->api.XFreeCursor) { impl_->api.XFreeCursor(impl_->display, c); c = 0; }
     if (impl_->display && impl_->window) impl_->api.XDestroyWindow(impl_->display, impl_->window);
     if (impl_->display) impl_->api.XCloseDisplay(impl_->display);
     impl_->display = nullptr;
@@ -278,8 +384,18 @@ void Window::pollEvents() {
                 const Key key = mapKey(sym);
                 if (key != Key::Unknown && impl_->onKey)
                     impl_->onKey(key, ev.type == X11_KeyPress ? Action::Press : Action::Release);
+                if (ev.type == X11_KeyPress && impl_->onChar) {
+                    const char32_t cp = impl_->charOf(ev.xkey);
+                    if (cp) impl_->onChar(cp);
+                }
                 break;
             }
+            case X11_SelectionRequest:
+                impl_->answerSelectionRequest(ev.xselectionrequest);
+                break;
+            case X11_SelectionClear:
+                if (ev.xselectionclear.selection == impl_->atomClipboard) impl_->ownsClipboard = false;
+                break;
             case X11_ButtonPress:
             case X11_ButtonRelease: {
                 const bool press = ev.type == X11_ButtonPress;
@@ -326,6 +442,57 @@ void Window::setTitle(std::string_view title) {
         impl_->api.XStoreName(impl_->display, impl_->window, s.c_str());
     }
 }
+
+bool Window::setClipboardText(std::string_view utf8) {
+    auto& api = impl_->api;
+    impl_->clipboard.assign(utf8);
+    if (!impl_->display || !api.XSetSelectionOwner) return false;
+    api.XSetSelectionOwner(impl_->display, impl_->atomClipboard, impl_->window, X11_CurrentTime);
+    api.XFlush(impl_->display);
+    impl_->ownsClipboard = api.XGetSelectionOwner(impl_->display, impl_->atomClipboard) == impl_->window;
+    return impl_->ownsClipboard;
+}
+
+std::string Window::clipboardText() const {
+    auto& api = impl_->api;
+    if (!impl_->display || !api.XConvertSelection) return impl_->clipboard;
+    if (impl_->ownsClipboard) return impl_->clipboard; // we are the owner: no round trip
+    if (api.XGetSelectionOwner(impl_->display, impl_->atomClipboard) == 0) return {};
+    api.XDeleteProperty(impl_->display, impl_->window, impl_->atomProperty);
+    api.XConvertSelection(impl_->display, impl_->atomClipboard, impl_->atomUtf8, impl_->atomProperty, impl_->window, X11_CurrentTime);
+    api.XFlush(impl_->display);
+    XEvent ev{};
+    bool got = false;
+    for (int i = 0; i < 500 && !got; ++i) { // up to ~0.5 s
+        if (api.XCheckTypedWindowEvent(impl_->display, impl_->window, X11_SelectionNotify, &ev)) { got = true; break; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    if (!got || ev.xselection.property == 0) return {};
+    Atom type = 0;
+    int format = 0;
+    unsigned long count = 0, rest = 0;
+    unsigned char* data = nullptr;
+    std::string out;
+    if (api.XGetWindowProperty(impl_->display, impl_->window, impl_->atomProperty, 0, 1 << 20, 1, 0, &type, &format, &count, &rest, &data) == 0 &&
+        data && format == 8) {
+        out.assign(reinterpret_cast<const char*>(data), count);
+    }
+    if (data) api.XFree(data);
+    return out;
+}
+
+void Window::setCursorShape(CursorShape shape) {
+    auto& api = impl_->api;
+    if (!impl_->display || !impl_->window || !api.XCreateFontCursor || !api.XDefineCursor) return;
+    static const unsigned int kShapes[] = {XC_left_ptr_, XC_xterm_, XC_hand2_, XC_crosshair_, XC_sb_h_double_arrow_, XC_sb_v_double_arrow_, XC_fleur_};
+    const int i = static_cast<int>(shape);
+    if (i < 0 || i >= 7) return;
+    if (!impl_->cursors[i]) impl_->cursors[i] = api.XCreateFontCursor(impl_->display, kShapes[i]);
+    api.XDefineCursor(impl_->display, impl_->window, impl_->cursors[i]);
+    api.XFlush(impl_->display);
+}
+
+void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
 
 void Window::setResizeCallback(ResizeCallback cb) { impl_->onResize = std::move(cb); }
 void Window::setKeyCallback(KeyCallback cb) { impl_->onKey = std::move(cb); }

@@ -26,3 +26,4 @@ void runTerrainTests();
 void runEffectsTests();
 void runLodTests();
 void runSimplifyTests();
+void runWindowTextTests();
