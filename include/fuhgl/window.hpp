@@ -12,8 +12,10 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 #include <string_view>
 
+#define FUHGL_WINDOW_DROP_F53 1 // feature macro: setDropCallback (files dropped onto the window)
 #define FUHGL_WINDOW_TEXT_F52 1 // feature macro: setCharCallback, clipboard, setCursorShape, extended Key set
 
 namespace fuhgl {
@@ -66,6 +68,10 @@ public:
     /// @brief F52: one Unicode code point of typed text (layout/shift/AltGr applied, never a
     /// control character, not sent while Ctrl/Alt are held). Key events are independent of it.
     using CharCallback = std::function<void(char32_t codepoint)>;
+    /// @brief F53: files dropped onto the window, as absolute UTF-8 paths (never empty). Called from
+    /// pollEvents(). Win32 / X11 (XDND) / Cocoa deliver it; the Wayland and surfaceless backends
+    /// store the callback and never fire it.
+    using DropCallback = std::function<void(const std::vector<std::string>& paths)>;
 
     Window();
     ~Window();
@@ -106,6 +112,7 @@ public:
     void setScrollCallback(ScrollCallback cb);
     void setCloseCallback(CloseCallback cb);
     void setCharCallback(CharCallback cb); ///< F52
+    void setDropCallback(DropCallback cb); ///< F53
 
     // --- F52: text clipboard + cursor shape --------------------------------------------
     /// @brief Puts UTF-8 text on the system clipboard. Win32 / Cocoa / X11 use the OS clipboard;

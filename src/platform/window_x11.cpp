@@ -178,12 +178,37 @@ struct Window::Impl {
     ScrollCallback onScroll;
     CloseCallback onClose;
     CharCallback onChar;
+    DropCallback onDrop;
+
+    // F53: XDND (target side, protocol version 5)
+    Atom xdndEnter = 0, xdndPosition = 0, xdndStatus = 0, xdndLeave = 0, xdndDrop = 0, xdndFinished = 0;
+    Atom xdndSelection = 0, xdndActionCopy = 0, xdndTypeList = 0, atomUriList = 0, atomDropProperty = 0;
+    XWindow dragSource = 0;
+    bool dragAccepts = false;
 
     // F52: clipboard (we own CLIPBOARD while `ownsClipboard`) + cursors
     Atom atomClipboard = 0, atomUtf8 = 0, atomTargets = 0, atomProperty = 0;
     bool ownsClipboard = false;
     std::string clipboard;
     Cursor cursors[7] = {};
+
+    /// F53: XdndFinished to the drag source (accepted = we took the data).
+    void finishDrop(bool accepted) {
+        if (!dragSource) return;
+        XEvent reply{};
+        reply.xclient.type = X11_ClientMessage;
+        reply.xclient.display = display;
+        reply.xclient.window = dragSource;
+        reply.xclient.message_type = xdndFinished;
+        reply.xclient.format = 32;
+        reply.xclient.data.l[0] = static_cast<long>(window);
+        reply.xclient.data.l[1] = accepted ? 1 : 0;
+        reply.xclient.data.l[2] = accepted ? static_cast<long>(xdndActionCopy) : 0;
+        api.XSendEvent(display, dragSource, 0, 0, &reply);
+        api.XFlush(display);
+        dragSource = 0;
+        dragAccepts = false;
+    }
 
     /// Typed text of a key press: level = shift + 2 * AltGr(Level3) in the event's effective group
     /// (XkbKeycodeToKeysym; XLookupKeysym column 2/3 would be the *second group*, not AltGr).
@@ -291,6 +316,24 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
     impl_->atomTargets = api.XInternAtom(impl_->display, "TARGETS", 0);
     impl_->atomProperty = api.XInternAtom(impl_->display, "FUHGL_CLIPBOARD", 0);
     impl_->ownsClipboard = false;
+    // F53: announce XDND support (version 5) and intern the protocol atoms
+    impl_->xdndEnter = api.XInternAtom(impl_->display, "XdndEnter", 0);
+    impl_->xdndPosition = api.XInternAtom(impl_->display, "XdndPosition", 0);
+    impl_->xdndStatus = api.XInternAtom(impl_->display, "XdndStatus", 0);
+    impl_->xdndLeave = api.XInternAtom(impl_->display, "XdndLeave", 0);
+    impl_->xdndDrop = api.XInternAtom(impl_->display, "XdndDrop", 0);
+    impl_->xdndFinished = api.XInternAtom(impl_->display, "XdndFinished", 0);
+    impl_->xdndSelection = api.XInternAtom(impl_->display, "XdndSelection", 0);
+    impl_->xdndActionCopy = api.XInternAtom(impl_->display, "XdndActionCopy", 0);
+    impl_->xdndTypeList = api.XInternAtom(impl_->display, "XdndTypeList", 0);
+    impl_->atomUriList = api.XInternAtom(impl_->display, "text/uri-list", 0);
+    impl_->atomDropProperty = api.XInternAtom(impl_->display, "FUHGL_DROP", 0);
+    {
+        const Atom xdndAware = api.XInternAtom(impl_->display, "XdndAware", 0);
+        const long version = 5;
+        api.XChangeProperty(impl_->display, impl_->window, xdndAware, X11_XA_ATOM, 32, X11_PropModeReplace,
+                            reinterpret_cast<const unsigned char*>(&version), 1);
+    }
 
     // Create the GL context (core profile if requested, with legacy fallback).
     int ctxAttribs[] = {
@@ -373,9 +416,56 @@ void Window::pollEvents() {
                 if (impl_->onResize) impl_->onResize(impl_->width, impl_->height);
                 break;
             case X11_ClientMessage:
-                if (static_cast<Atom>(ev.xclient.data.l[0]) == impl_->wmDelete) {
+                if (ev.xclient.message_type == impl_->xdndEnter) {
+                    impl_->dragSource = static_cast<XWindow>(ev.xclient.data.l[0]);
+                    // types: up to three inline (l[2..4]); more than three live in the source's XdndTypeList
+                    bool uri = false;
+                    for (int i = 2; i < 5; ++i) uri = uri || static_cast<Atom>(ev.xclient.data.l[i]) == impl_->atomUriList;
+                    if (!uri && (ev.xclient.data.l[1] & 1)) uri = true; // many types: optimistic, the convert request tells
+                    impl_->dragAccepts = uri;
+                } else if (ev.xclient.message_type == impl_->xdndPosition) {
+                    XEvent reply{};
+                    reply.xclient.type = X11_ClientMessage;
+                    reply.xclient.display = impl_->display;
+                    reply.xclient.window = impl_->dragSource;
+                    reply.xclient.message_type = impl_->xdndStatus;
+                    reply.xclient.format = 32;
+                    reply.xclient.data.l[0] = static_cast<long>(impl_->window);
+                    reply.xclient.data.l[1] = impl_->dragAccepts ? 1 : 0;
+                    reply.xclient.data.l[4] = impl_->dragAccepts ? static_cast<long>(impl_->xdndActionCopy) : 0;
+                    api.XSendEvent(impl_->display, impl_->dragSource, 0, 0, &reply);
+                    api.XFlush(impl_->display);
+                } else if (ev.xclient.message_type == impl_->xdndLeave) {
+                    impl_->dragSource = 0;
+                    impl_->dragAccepts = false;
+                } else if (ev.xclient.message_type == impl_->xdndDrop) {
+                    if (impl_->dragAccepts && impl_->onDrop) {
+                        api.XConvertSelection(impl_->display, impl_->xdndSelection, impl_->atomUriList, impl_->atomDropProperty,
+                                              impl_->window, static_cast<unsigned long>(ev.xclient.data.l[2]));
+                        api.XFlush(impl_->display); // the SelectionNotify below finishes the drop
+                    } else {
+                        impl_->finishDrop(false);
+                    }
+                } else if (static_cast<Atom>(ev.xclient.data.l[0]) == impl_->wmDelete) {
                     impl_->closeRequested = true;
                     if (impl_->onClose) impl_->onClose();
+                }
+                break;
+            case X11_SelectionNotify:
+                if (ev.xselection.selection == impl_->xdndSelection) {
+                    std::vector<std::string> paths;
+                    if (ev.xselection.property != 0) {
+                        Atom type = 0;
+                        int format = 0;
+                        unsigned long count = 0, rest = 0;
+                        unsigned char* data = nullptr;
+                        if (api.XGetWindowProperty(impl_->display, impl_->window, impl_->atomDropProperty, 0, 1 << 20, 1, 0, &type,
+                                                   &format, &count, &rest, &data) == 0 && data && format == 8)
+                            paths = textutil::parseUriList(std::string_view(reinterpret_cast<const char*>(data), count));
+                        if (data) api.XFree(data);
+                    }
+                    impl_->finishDrop(!paths.empty());
+                    if (!paths.empty() && impl_->onDrop) impl_->onDrop(paths);
                 }
                 break;
             case X11_KeyPress:
@@ -493,6 +583,7 @@ void Window::setCursorShape(CursorShape shape) {
 }
 
 void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
+void Window::setDropCallback(DropCallback cb) { impl_->onDrop = std::move(cb); }
 
 void Window::setResizeCallback(ResizeCallback cb) { impl_->onResize = std::move(cb); }
 void Window::setKeyCallback(KeyCallback cb) { impl_->onKey = std::move(cb); }

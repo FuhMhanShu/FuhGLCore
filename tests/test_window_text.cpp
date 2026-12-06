@@ -22,6 +22,17 @@ void runWindowTextTests() {
     CHECK(static_cast<int>(Key::RightControl) + 1 == static_cast<int>(Key::Enter));
     CHECK(static_cast<int>(Key::F12) - static_cast<int>(Key::F1) == 11);
 
+    // F53: text/uri-list -> local paths
+#ifndef FUHGL_WINDOW_DROP_F53
+    CHECK(false);
+#endif
+    {
+        const auto p = textutil::parseUriList("# c\r\nfile:///a/b%20c.png\r\nfile://localhost/x/%C3%A4\nhttp://h/y\n\nfile:///%zz\n");
+        CHECK(p.size() == 3);
+        if (p.size() == 3) CHECK(p[0] == "/a/b c.png" && p[1] == "/x/\xC3\xA4" && p[2] == "/%zz");
+        CHECK(textutil::parseUriList("").empty() && textutil::parseUriList("file://nopath\n").empty());
+    }
+
     // UTF-8 encoding of every length class
     std::string s;
     textutil::appendUtf8(s, U'A');

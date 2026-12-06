@@ -365,6 +365,7 @@ struct Window::Impl {
     ScrollCallback onScroll;
     CloseCallback onClose;
     CharCallback onChar;
+    DropCallback onDrop;
     bool shiftDown = false, ctrlDown = false, altDown = false; // for the xkb-less US-layout text fallback
     std::string clipboard;                                      // in-process clipboard
 };
@@ -653,6 +654,7 @@ void Window::setTitle(std::string_view title) {
 }
 
 void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
+void Window::setDropCallback(DropCallback cb) { impl_->onDrop = std::move(cb); } // never fires (no drag and drop on this backend)
 bool Window::setClipboardText(std::string_view utf8) { impl_->clipboard.assign(utf8); return true; } // in-process
 std::string Window::clipboardText() const { return impl_->clipboard; }
 void Window::setCursorShape(CursorShape) {} // wl_pointer.set_cursor needs a cursor-theme surface: not implemented

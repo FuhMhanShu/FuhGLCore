@@ -10,7 +10,40 @@
 #import <Cocoa/Cocoa.h>
 
 #include <chrono>
+#include <functional>
 #include <string>
+#include <vector>
+
+// F53: the GL view is the drag destination for files (delivers through Window::Impl::onDrop,
+// which outlives the view: the Impl is heap-allocated and owns the window).
+@interface FuhglGLView : NSOpenGLView {
+    fuhgl::Window::DropCallback* _dropCb;
+}
+- (void)setDropCallbackPtr:(fuhgl::Window::DropCallback*)cb;
+@end
+
+@implementation FuhglGLView
+- (void)setDropCallbackPtr:(fuhgl::Window::DropCallback*)cb {
+    _dropCb = cb;
+}
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
+    (void)sender;
+    return (_dropCb && *_dropCb) ? NSDragOperationCopy : NSDragOperationNone;
+}
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+    if (!_dropCb || !*_dropCb) return NO;
+    NSArray* urls = [[sender draggingPasteboard] readObjectsForClasses:@[ [NSURL class] ]
+                                                               options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
+    std::vector<std::string> paths;
+    for (NSURL* u in urls) {
+        const char* p = [[u path] UTF8String];
+        if (p && *p) paths.emplace_back(p);
+    }
+    if (paths.empty()) return NO;
+    (*_dropCb)(paths);
+    return YES;
+}
+@end
 
 namespace fuhgl {
 namespace {
@@ -77,6 +110,7 @@ struct Window::Impl {
     ScrollCallback onScroll;
     CloseCallback onClose;
     CharCallback onChar;
+    DropCallback onDrop;
     NSCursor* cursor = nil; // F52: re-applied on mouse moves (AppKit resets it otherwise)
 };
 
@@ -118,7 +152,9 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
         if (!impl_->window) return false;
         [impl_->window setTitle:[NSString stringWithUTF8String:t.c_str()]];
         [impl_->window setAcceptsMouseMovedEvents:YES];
-        NSOpenGLView* glView = [[NSOpenGLView alloc] initWithFrame:frame pixelFormat:format];
+        FuhglGLView* glView = [[FuhglGLView alloc] initWithFrame:frame pixelFormat:format];
+        [glView setDropCallbackPtr:&impl_->onDrop];
+        [glView registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]]; // F53
         [impl_->window setContentView:glView];
         [impl_->context setView:glView];
         [impl_->context makeCurrentContext];
@@ -288,6 +324,7 @@ void Window::setTitle(std::string_view title) {
 }
 
 void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
+void Window::setDropCallback(DropCallback cb) { impl_->onDrop = std::move(cb); }
 
 bool Window::setClipboardText(std::string_view utf8) {
     @autoreleasepool {

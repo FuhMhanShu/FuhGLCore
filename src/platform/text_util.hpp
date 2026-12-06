@@ -4,6 +4,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace fuhgl::textutil {
 
@@ -92,6 +93,37 @@ inline char32_t evdevToAscii(unsigned code, bool shift) {
         if (c) return static_cast<char32_t>(c);
     }
     return 0;
+}
+
+/// F53: the local file paths of a `text/uri-list` (XDND drop): one URI per line, `#` comments and
+/// non-file URIs skipped, `file://[host]/path` with percent escapes decoded to UTF-8.
+inline std::vector<std::string> parseUriList(std::string_view text) {
+    std::vector<std::string> out;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        std::size_t end = text.find('\n', pos);
+        if (end == std::string_view::npos) end = text.size();
+        std::string_view line = text.substr(pos, end - pos);
+        pos = end + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.remove_suffix(1);
+        if (line.empty() || line.front() == '#' || line.substr(0, 7) != "file://") continue;
+        line.remove_prefix(7);
+        const std::size_t slash = line.find('/');
+        if (slash == std::string_view::npos) continue;
+        line.remove_prefix(slash); // drop the (usually empty or "localhost") host part
+        std::string path;
+        for (std::size_t i = 0; i < line.size(); ++i) {
+            const auto hex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
+            if (line[i] == '%' && i + 2 < line.size() && hex(line[i + 1]) >= 0 && hex(line[i + 2]) >= 0) {
+                path += static_cast<char>(hex(line[i + 1]) * 16 + hex(line[i + 2]));
+                i += 2;
+            } else {
+                path += line[i];
+            }
+        }
+        if (!path.empty()) out.push_back(std::move(path));
+    }
+    return out;
 }
 
 } // namespace fuhgl::textutil
