@@ -33,6 +33,7 @@ void Window::setCursorPosCallback(CursorPosCallback) {}
 void Window::setScrollCallback(ScrollCallback) {}
 void Window::setCloseCallback(CloseCallback) {}
 void Window::setCharCallback(CharCallback) {}
+void Window::setDropCallback(DropCallback) {}
 bool Window::setClipboardText(std::string_view) { return false; }
 std::string Window::clipboardText() const { return {}; }
 void Window::setCursorShape(CursorShape) {}

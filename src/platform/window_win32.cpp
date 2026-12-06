@@ -12,6 +12,7 @@
 #endif
 #include <windows.h>
 #include <windowsx.h> // GET_X_LPARAM / GET_Y_LPARAM / GET_WHEEL_DELTA_WPARAM
+#include <shellapi.h>  // DragAcceptFiles / DragQueryFileW (WM_DROPFILES)
 
 #include <chrono>
 #include <cstring>
@@ -37,6 +38,7 @@ struct Window::Impl {
     ScrollCallback onScroll;
     CloseCallback onClose;
     CharCallback onChar;
+    DropCallback onDrop;
     wchar_t highSurrogate = 0; // pending first half of a surrogate pair (WM_CHAR)
     HCURSOR cursor = nullptr;  // F52: shape applied on WM_SETCURSOR over the client area
 };
@@ -120,6 +122,23 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             if (cp >= 0x20 && cp != 0x7F && !(cp >= 0x80 && cp < 0xA0) && impl->onChar) impl->onChar(cp);
             return 0;
         }
+        case WM_DROPFILES: {
+            HDROP drop = reinterpret_cast<HDROP>(wParam);
+            std::vector<std::string> paths;
+            const UINT n = DragQueryFileW(drop, 0xFFFFFFFFu, nullptr, 0);
+            for (UINT i = 0; i < n; ++i) {
+                const UINT len = DragQueryFileW(drop, i, nullptr, 0);
+                std::wstring w16(len + 1, L'\0');
+                DragQueryFileW(drop, i, w16.data(), len + 1);
+                w16.resize(len);
+                if (w16.empty()) continue;
+                std::u16string u16(w16.begin(), w16.end());
+                paths.push_back(textutil::utf16ToUtf8(u16));
+            }
+            DragFinish(drop);
+            if (!paths.empty() && impl->onDrop) impl->onDrop(paths);
+            return 0;
+        }
         case WM_SETCURSOR:
             if (LOWORD(lParam) == HTCLIENT && impl->cursor) {
                 SetCursor(impl->cursor);
@@ -187,6 +206,7 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
                                   rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);
     if (!impl_->hwnd) return false;
     SetWindowLongPtrW(impl_->hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(impl_.get()));
+    DragAcceptFiles(impl_->hwnd, TRUE); // F53
 
     impl_->hdc = GetDC(impl_->hwnd);
     if (!impl_->hdc) return false;
@@ -312,6 +332,7 @@ void Window::setTitle(std::string_view title) {
 }
 
 void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
+void Window::setDropCallback(DropCallback cb) { impl_->onDrop = std::move(cb); }
 
 bool Window::setClipboardText(std::string_view utf8) {
     if (!impl_->hwnd || !OpenClipboard(impl_->hwnd)) return false;

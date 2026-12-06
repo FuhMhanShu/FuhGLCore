@@ -63,7 +63,7 @@ set_target_properties(fuhglcore PROPERTIES
 
 if(WIN32)
     target_sources(fuhglcore PRIVATE src/platform/window_win32.cpp)
-    target_link_libraries(fuhglcore PUBLIC user32 gdi32 opengl32)
+    target_link_libraries(fuhglcore PUBLIC user32 gdi32 opengl32 shell32)
 elseif(APPLE)
     target_sources(fuhglcore PRIVATE src/platform/window_cocoa.mm)
     target_link_libraries(fuhglcore PUBLIC "-framework Cocoa" "-framework OpenGL")
