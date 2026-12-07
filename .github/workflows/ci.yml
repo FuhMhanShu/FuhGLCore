@@ -94,6 +94,7 @@ jobs:
     # PI-2: native ARM64 build (Raspberry Pi 4/5 class CPU, baseline armv8-a — no -march=native),
     # headless GL tests via llvmpipe. Exercises the same code paths as Pi OS except the real GPU.
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -117,7 +118,8 @@ jobs:
       - name: Unit + GL-context tests (headless, llvmpipe — no skips except bindless)
         run: |
           cd build-arm
-          FUHGL_DEBUG=1 FUHGL_BACKEND=surfaceless ctest -C Release -L "unit|gl_context" --output-on-failure
+          # per-test timeout: a hanging test must fail with its name instead of stalling the job
+          FUHGL_DEBUG=1 FUHGL_BACKEND=surfaceless ctest -C Release -L "unit|gl_context" --output-on-failure --timeout 180
 
   hardening:
     # Strict-warnings build plus sanitizer run: keeps the CPU-side code free of
