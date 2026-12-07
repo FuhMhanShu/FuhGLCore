@@ -67,6 +67,10 @@ int main() {
     }
     const auto ver = fuhgl::gl::version();
     std::fprintf(stderr, "gl_smoke_glsl_variants: GL %d.%d\n", ver.major, ver.minor);
+    if (!ver.atLeast(3, 1)) { // GDI GL 1.1 on a CI runner: no shader objects at all
+        std::fprintf(stderr, "gl_smoke_glsl_variants: context below GL 3.1 — SKIP\n");
+        return 77;
+    }
 
     runTarget(fuhgl::gl::GlslTarget::Glsl330);
     runTarget(fuhgl::gl::GlslTarget::Glsl140);
