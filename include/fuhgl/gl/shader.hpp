@@ -3,11 +3,13 @@
 /// @file shader.hpp
 /// @brief RAII wrapper around a GL shader object (PIMPL, movable, non-copyable).
 
+#include "glsl_variants.hpp"
 #include "types.hpp"
 
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace fuhgl {
 
@@ -34,6 +36,9 @@ public:
 
     /// @brief (Re)creates the shader object with the given stage. Destroys any previous object.
     bool create(Type type);
+    /// @brief PI-3: on a context below GL 3.3 (or with FUHGL_GLSL_TARGET set) `#version 330 core` sources
+    /// are converted to the matching dialect first (see glsl_variants.hpp); on GL >= 3.3 the source
+    /// goes to the driver untouched, bit for bit. Other `#version` lines (e.g. compute 430) are never touched.
     /// @brief Compiles a single null-terminated GLSL source string (nullptr is treated as empty).
     /// Returns false on error (see infoLog()).
     bool compile(const char* source);
@@ -50,6 +55,11 @@ public:
     static std::string resolveIncludes(const std::string& source, const IncludeResolver& resolver, int depth = 0);
     /// @brief resolveIncludes() + compile() in one call.
     bool compileWithIncludes(const char* source, const IncludeResolver& resolver);
+
+    /// @brief PI-3: vertex-input / fragment-output locations removed from the source by the GLSL 1.40
+    /// variant (empty for the 3.30 path). Program::attach() hands them to the program, link() binds them.
+    const std::vector<gl::LocationBinding>& attributeBindings() const;
+    const std::vector<gl::LocationBinding>& fragOutputBindings() const;
 
     bool isCompiled() const;
     /// @brief Info log of the last compile (empty if none).

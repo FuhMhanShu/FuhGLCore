@@ -121,6 +121,15 @@ separate engine project.
   functions up to 4.6 are loaded opportunistically; DSA (4.5) usable via
   `procAddress` when present.
 - Platforms: Windows (WGL), Linux (X11/GLX), macOS (Cocoa). Linux v1: X11 only.
+- **PI-3 (shader variants):** the embedded shaders stay `#version 330 core`. `Shader::compile()`
+  converts them via `gl::makeGlslVariant()` when the context is below GL 3.3 (**GLSL 1.40**: version
+  line, `layout(location)` removed from vertex inputs / fragment outputs and re-applied by
+  `Program::link()` with `glBindAttribLocation` / `glBindFragDataLocation`) or when
+  `FUHGL_GLSL_TARGET=330|140|310es` forces a target (**310 es**: version + default precisions, prepared
+  for the GLES path). On GL >= 3.3 the source reaches the driver unchanged, bit for bit. Compute
+  shaders (`#version 430`) are never converted and stay unavailable below GL 4.3. The supported
+  GLSL subset is documented in `include/fuhgl/gl/glsl_variants.hpp`. CI runs the whole GL suite
+  with the 140 and 310 es targets forced (llvmpipe); real V3D drivers are not covered.
 
 ## 7. Backlog / TODO — GL coverage gaps (from coverage analysis, 2026-11-21)
 

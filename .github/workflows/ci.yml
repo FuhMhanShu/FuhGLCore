@@ -81,6 +81,17 @@ jobs:
           cd build-egl && FUHGL_DEBUG=1 FUHGL_BACKEND=surfaceless ctest -C Release -L "unit|gl_context" --output-on-failure
           FUHGL_DEBUG=1 FUHGL_BACKEND=surfaceless ctest -C Release -L gl_context -V 2>&1 | grep -E "gl_smoke:|SKIP|debug" || true
 
+      - name: GLSL variants — whole GL suite with every embedded shader forced to 1.40 and 3.10 es (Linux only, llvmpipe)
+        if: runner.os == 'Linux'
+        run: |
+          # PI-3: FUHGL_GLSL_TARGET makes Shader::compile() convert each `#version 330 core` source, so every
+          # renderer test compiles and links the 1.40 / 3.10 es variants of the shaders it uses.
+          # Excluded: tests whose OWN shaders need more than 1.40 (gl_smoke_p3: separate-shader-object
+          # gl_PerVertex redeclaration, gl_smoke_reflection: instance-named uniform block) — not embedded shaders.
+          cd build-egl
+          FUHGL_GLSL_TARGET=140 FUHGL_BACKEND=surfaceless ctest -C Release -L gl_context -E "gl_smoke_p3|gl_smoke_reflection" --output-on-failure
+          FUHGL_GLSL_TARGET=310es FUHGL_BACKEND=surfaceless ctest -C Release -L gl_context -E "gl_smoke_p3" --output-on-failure
+
       - name: Smoke-run example under Xvfb (Linux only)
         if: runner.os == 'Linux'
         run: |
