@@ -151,7 +151,6 @@ minGlMinor` (default **3.1**, what Mesa/V3D offers) and logs one line to stderr;
 obtained with `Window::contextRequest()` / `gl::queryDeviceInfo()`. `gl::Features` reports the
 capabilities that differ on GL 3.1 (float render targets, instanced arrays, sampler objects,
 timer queries, S3TC/BC/ETC2/ASTC), and the loader also resolves `…ARB` / `…EXT` names.
-The shaders are still GLSL 3.30 until PI-3.
 
 ## Quick start
 
