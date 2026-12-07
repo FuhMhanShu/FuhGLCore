@@ -142,4 +142,27 @@ void runLoaderTests() {
     // procAddress contract: nullptr in -> nullptr out. (We must NOT assert nullptr
     // for unknown names: Mesa's glXGetProcAddress returns no-op stubs for those.)
     CHECK(procAddress(nullptr) == nullptr);
+
+    // PI-2: resolveProc() retries with the ARB, then the EXT suffix (injected lookup, no GL needed)
+    static int tag[3];
+    static const auto lookupCore = [](const char* n) -> void* { return std::strcmp(n, "glFoo") == 0 ? &tag[0] : nullptr; };
+    static const auto lookupArb = [](const char* n) -> void* { return std::strcmp(n, "glFooARB") == 0 ? &tag[1] : nullptr; };
+    static const auto lookupExt = [](const char* n) -> void* {
+        return std::strcmp(n, "glFooEXT") == 0 ? &tag[2] : (std::strcmp(n, "glFooARB") == 0 ? nullptr : nullptr);
+    };
+    static const auto lookupBoth = [](const char* n) -> void* {
+        if (std::strcmp(n, "glFoo") == 0) return &tag[0];
+        if (std::strcmp(n, "glFooARB") == 0) return &tag[1];
+        return nullptr;
+    };
+    static const auto lookupNone = [](const char*) -> void* { return nullptr; };
+    CHECK(resolveProc("glFoo", lookupCore) == &tag[0]);
+    CHECK(resolveProc("glFoo", lookupArb) == &tag[1]);
+    CHECK(resolveProc("glFoo", lookupExt) == &tag[2]);
+    CHECK(resolveProc("glFoo", lookupBoth) == &tag[0]); // the core name wins
+    CHECK(resolveProc("glFoo", lookupNone) == nullptr);
+    CHECK(resolveProc(nullptr, lookupCore) == nullptr);
+    CHECK(resolveProc("glFoo", nullptr) == nullptr);
+    const std::string longName(200, 'x'); // too long for the suffix buffer: no overflow, no match
+    CHECK(resolveProc(longName.c_str(), lookupNone) == nullptr);
 }

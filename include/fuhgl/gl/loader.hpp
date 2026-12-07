@@ -534,6 +534,11 @@ bool hasExtension(const char* name);
 /// @brief Parse a GL_VERSION string like "4.6.0 NVIDIA 535.1" into {4, 6}.
 Version parseVersion(const char* versionString);
 
+/// @brief PI-2: resolves `name` via `lookup`; if that returns null, retries with the "ARB" and then
+/// the "EXT" suffix (GL 3.1 drivers that export promoted functions only under extension names).
+/// Pure helper (the lookup is injected), used by init() for the curated function table.
+void* resolveProc(const char* name, void* (*lookup)(const char*));
+
 /// @brief Split a legacy GL_EXTENSIONS string (space separated) into a list.
 std::vector<std::string> splitExtensions(const char* extensionsString);
 

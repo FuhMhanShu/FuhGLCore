@@ -144,6 +144,15 @@ the platform provides them; macOS caps at 4.1). The API never throws for domain 
 failures return `bool`/info-log strings (the C++ standard library itself may still throw,
 e.g. `std::bad_alloc`); debug builds assert and forward GL debug output to a callback.
 
+**ARM64 / Raspberry Pi 4 (PI-2):** the library builds natively on aarch64 with the portable
+armv8-a baseline (no `-march=native`; CI builds and tests it on an ARM64 runner). If the
+requested context cannot be created, `Window::create()` falls back to `WindowHints::minGlMajor/
+minGlMinor` (default **3.1**, what Mesa/V3D offers) and logs one line to stderr; query what was
+obtained with `Window::contextRequest()` / `gl::queryDeviceInfo()`. `gl::Features` reports the
+capabilities that differ on GL 3.1 (float render targets, instanced arrays, sampler objects,
+timer queries, S3TC/BC/ETC2/ASTC), and the loader also resolves `…ARB` / `…EXT` names.
+The shaders are still GLSL 3.30 until PI-3.
+
 ## Quick start
 
 ```cpp

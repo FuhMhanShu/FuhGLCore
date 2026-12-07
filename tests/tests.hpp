@@ -10,6 +10,7 @@ void runLoaderTests();
 void runFrustumTests();
 void runShaderIncludeTests();
 void runInfoTests();
+void runContextChainTests();
 void runSolidTests();
 void runLightTests();
 void runMeshTests();

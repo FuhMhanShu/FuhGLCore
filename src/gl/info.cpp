@@ -60,6 +60,24 @@ std::string DeviceInfo::report() const {
         out += feats[i];
         if (i + 1 < nf) out += ", ";
     }
+    // PI-2: capabilities that decide the low-tier path (separate line, the line above is unchanged)
+    out += "\n  Tier caps: ";
+    {
+        const struct { bool on; const char* name; } caps[] = {
+            {features.floatRenderTargets, "float RT"}, {features.instancedArrays, "instanced arrays"},
+            {features.samplerObjects, "sampler objects"}, {features.timerQuery, "timer query"},
+            {features.textureCompressionS3tc, "S3TC"}, {features.textureCompressionBc, "BC6H/7"},
+            {features.textureCompressionEtc2, "ETC2"}, {features.textureCompressionAstc, "ASTC"},
+        };
+        bool any = false;
+        for (const auto& c : caps) {
+            if (!c.on) continue;
+            if (any) out += ", ";
+            out += c.name;
+            any = true;
+        }
+        if (!any) out += "(none)";
+    }
     out += "\n  Limits:\n";
     const auto line = [&](const char* label, long long v) {
         std::snprintf(buf, sizeof buf, "    %-32s %lld\n", label, v);
@@ -101,6 +119,31 @@ std::string DeviceInfo::report() const {
     return out;
 }
 
+Features featuresFor(Version version, const std::vector<std::string>& extensions) {
+    const auto has = [&](const char* n) {
+        for (const std::string& e : extensions)
+            if (e == n) return true;
+        return false;
+    };
+    Features f;
+    f.compute = version.atLeast(4, 3) || has("GL_ARB_compute_shader");
+    f.debugOutput = version.atLeast(4, 3) || has("GL_KHR_debug");
+    f.anisotropicFiltering = has("GL_EXT_texture_filter_anisotropic");
+    f.shaderStorage = version.atLeast(4, 3) || has("GL_ARB_shader_storage_buffer_object");
+    f.textureArrays = version.atLeast(3, 0) || has("GL_EXT_texture_array") || has("GL_ARB_texture_array");
+    f.bindlessTextures = has("GL_ARB_bindless_texture");
+    f.floatRenderTargets = version.atLeast(3, 0) || has("GL_ARB_color_buffer_float") ||
+                           has("GL_EXT_color_buffer_float") || has("GL_EXT_color_buffer_half_float");
+    f.instancedArrays = version.atLeast(3, 3) || has("GL_ARB_instanced_arrays");
+    f.samplerObjects = version.atLeast(3, 3) || has("GL_ARB_sampler_objects");
+    f.timerQuery = version.atLeast(3, 3) || has("GL_ARB_timer_query") || has("GL_EXT_disjoint_timer_query");
+    f.textureCompressionS3tc = has("GL_EXT_texture_compression_s3tc") || has("GL_EXT_texture_compression_dxt1");
+    f.textureCompressionBc = version.atLeast(4, 2) || has("GL_ARB_texture_compression_bptc");
+    f.textureCompressionEtc2 = version.atLeast(4, 3) || has("GL_ARB_ES3_compatibility");
+    f.textureCompressionAstc = has("GL_KHR_texture_compression_astc_ldr") || has("GL_KHR_texture_compression_astc_hdr");
+    return f;
+}
+
 DeviceInfo queryDeviceInfo() {
     DeviceInfo info;
     if (!isInitialized()) return info;
@@ -129,14 +172,10 @@ DeviceInfo queryDeviceInfo() {
     info.features.coreProfile = (profileMask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
 
     info.extensions = extensions();
-    const auto hasExt = [&](const char* n) { return info.hasExtension(n); };
+    const bool core = info.features.coreProfile;
+    info.features = featuresFor(info.version, info.extensions);
+    info.features.coreProfile = core;
     info.features.dsa = hasDsa();
-    info.features.compute = info.version.atLeast(4, 3) || hasExt("GL_ARB_compute_shader");
-    info.features.debugOutput = info.version.atLeast(4, 3) || hasExt("GL_KHR_debug");
-    info.features.anisotropicFiltering = hasExt("GL_EXT_texture_filter_anisotropic");
-    info.features.shaderStorage = info.version.atLeast(4, 3) || hasExt("GL_ARB_shader_storage_buffer_object");
-    info.features.textureArrays = info.version.atLeast(3, 0) || hasExt("GL_EXT_texture_array") || hasExt("GL_ARB_texture_array");
-    info.features.bindlessTextures = hasExt("GL_ARB_bindless_texture");
 
     Limits& l = info.limits;
     l.maxTextureSize2D = geti(GL_MAX_TEXTURE_SIZE);

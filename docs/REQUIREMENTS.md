@@ -121,6 +121,15 @@ separate engine project.
   functions up to 4.6 are loaded opportunistically; DSA (4.5) usable via
   `procAddress` when present.
 - Platforms: Windows (WGL), Linux (X11/GLX), macOS (Cocoa). Linux v1: X11 only.
+- **PI-2 (Raspberry Pi 4 / ARM64):** `Window::create()` tries the requested version, then the
+  minimum `WindowHints::minGlMajor/minGlMinor` (default 3.1, no profile — GL < 3.2 has none);
+  `allowVersionFallback = false` fails instead. `Window::contextRequest()` / `usedVersionFallback()`
+  and `gl::queryDeviceInfo()` expose what was obtained. `gl::Features` gains `floatRenderTargets`,
+  `instancedArrays`, `samplerObjects`, `timerQuery`, `textureCompressionS3tc/Bc/Etc2/Astc`
+  (`gl::featuresFor()`, derived from version + extensions, not from a framebuffer probe). The
+  loader retries missing core names with the `ARB` / `EXT` suffix. No `-march=native` anywhere;
+  CI runs a native `ubuntu-24.04-arm` job (EGL + llvmpipe). Not done here: GLES contexts (only if
+  the PI-1 spike demands it), Wayland/X11 checks on real Pi OS hardware.
 
 ## 7. Backlog / TODO — GL coverage gaps (from coverage analysis, 2026-11-21)
 
