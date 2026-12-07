@@ -31,6 +31,12 @@ int main() {
         }
         const fuhgl::ContextRequest got = window.contextRequest();
         const fuhgl::gl::DeviceInfo info = fuhgl::gl::queryDeviceInfo();
+        if (got == fuhgl::ContextRequest{} || !info.version.atLeast(3, 1)) {
+            // only the legacy context (glXCreateContext / wglCreateContext, e.g. GDI GL 1.1 on a CI runner)
+            std::fprintf(stderr, "gl_smoke_context_fallback: legacy context only (GL %d.%d) — SKIP\n",
+                         info.version.major, info.version.minor);
+            return 77;
+        }
         std::fprintf(stderr, "gl_smoke_context_fallback: asked 9.0, got request %d.%d, GL %d.%d (%s)\n",
                      got.major, got.minor, info.version.major, info.version.minor, info.versionString.c_str());
         if (!window.usedVersionFallback()) { std::fprintf(stderr, "FAIL: fallback not reported\n"); ++failures; }
@@ -46,10 +52,13 @@ int main() {
         window.destroy();
     }
     {
+        // Without the fallback GL 9.0 can only succeed through the legacy contexts that GLX/WGL still
+        // try last (EGL has none and must fail); it must never be reported as the 3.1 minimum.
         hints.allowVersionFallback = false;
         fuhgl::Window window;
-        if (window.create("gl_smoke_context_fallback_off", 64, 64, hints)) {
-            std::fprintf(stderr, "FAIL: GL 9.0 without fallback must not succeed\n");
+        if (window.create("gl_smoke_context_fallback_off", 64, 64, hints) &&
+            !(window.contextRequest() == fuhgl::ContextRequest{})) {
+            std::fprintf(stderr, "FAIL: GL 9.0 without fallback must not report a versioned context\n");
             ++failures;
         }
     }
