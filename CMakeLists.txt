@@ -85,6 +85,14 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(fuhglcore PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# PI-2: identical floating-point results on x86 and ARM64. GCC fuses a*b+c into FMA by default on
+# aarch64 (baseline armv8-a has FMA), which changes noise/terrain values and made
+# test_noise (free function vs. member) differ on the ARM64 CI runner. PUBLIC so that the
+# header-inline math in consumers is compiled the same way; no effect on x86 without FMA targets.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(fuhglcore PUBLIC -ffp-contract=off)
+endif()
+
 # --- hardening flags (GNU/Clang, Linux; opt out with -DFUHGL_ENABLE_HARDENING=OFF) ---
 option(FUHGL_ENABLE_HARDENING "Compiler/linker hardening (stack protector, FORTIFY, RELRO) for GNU/Clang" ON)
 if(FUHGL_ENABLE_HARDENING AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

@@ -119,7 +119,9 @@ jobs:
         run: |
           cd build-arm
           # per-test timeout: a hanging test must fail with its name instead of stalling the job
-          FUHGL_DEBUG=1 FUHGL_BACKEND=surfaceless ctest -C Release -L "unit|gl_context" --output-on-failure --timeout 180
+          # gl_smoke_culling (GL 4.3 compute culling) hangs on llvmpipe/aarch64 — tracked in a separate issue;
+          # the Pi 4 (GL 3.1) never runs that path (CPU culling).
+          FUHGL_DEBUG=1 FUHGL_BACKEND=surfaceless ctest -C Release -L "unit|gl_context" -E gl_smoke_culling --output-on-failure --timeout 180
 
   hardening:
     # Strict-warnings build plus sanitizer run: keeps the CPU-side code free of
