@@ -69,6 +69,7 @@ struct Functions {
     GLint (*glGetUniformLocation)(GLuint program, const GLchar* name);
     GLint (*glGetAttribLocation)(GLuint program, const GLchar* name);
     void (*glBindAttribLocation)(GLuint program, GLuint index, const GLchar* name);
+    void (*glBindFragDataLocation)(GLuint program, GLuint colorNumber, const GLchar* name); // GL 3.0 (PI-3)
     void (*glUniform1i)(GLint location, GLint v0);
     void (*glUniform1f)(GLint location, GLfloat v0);
     void (*glUniform2f)(GLint location, GLfloat v0, GLfloat v1);

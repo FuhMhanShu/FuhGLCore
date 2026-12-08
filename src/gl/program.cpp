@@ -2,6 +2,7 @@
 #include "fuhgl/gl/loader.hpp"
 
 #include <unordered_map>
+#include <vector>
 
 namespace fuhgl {
 
@@ -9,6 +10,8 @@ struct Program::Impl {
     gl::GLuint id = 0;
     bool linked = false;
     std::unordered_map<std::string, gl::GLint> uniformCache;
+    std::vector<gl::LocationBinding> attributes;  // PI-3: bound before every link()
+    std::vector<gl::LocationBinding> fragOutputs;
 };
 
 Program::Program() : impl_(std::make_unique<Impl>()) {}
@@ -25,18 +28,28 @@ bool Program::create() {
     impl_->id = 0;
     impl_->linked = false;
     impl_->uniformCache.clear();
+    impl_->attributes.clear();
+    impl_->fragOutputs.clear();
     if (!gl::isInitialized() || !gl::functions().glCreateProgram) return false;
     impl_->id = gl::functions().glCreateProgram();
     return impl_->id != 0;
 }
 
 void Program::attach(const Shader& shader) {
-    if (impl_->id && shader.id()) gl::functions().glAttachShader(impl_->id, shader.id());
+    if (!impl_->id || !shader.id()) return;
+    gl::functions().glAttachShader(impl_->id, shader.id());
+    // PI-3: locations the GLSL 1.40 variant had to drop from the source (empty on GL >= 3.3)
+    for (const auto& b : shader.attributeBindings()) impl_->attributes.push_back(b);
+    for (const auto& b : shader.fragOutputBindings()) impl_->fragOutputs.push_back(b);
 }
 
 bool Program::link() {
     if (!impl_->id) return false;
     const auto& f = gl::functions();
+    if (f.glBindAttribLocation)
+        for (const auto& b : impl_->attributes) f.glBindAttribLocation(impl_->id, b.location, b.name.c_str());
+    if (f.glBindFragDataLocation)
+        for (const auto& b : impl_->fragOutputs) f.glBindFragDataLocation(impl_->id, b.location, b.name.c_str());
     f.glLinkProgram(impl_->id);
     gl::GLint status = 0;
     f.glGetProgramiv(impl_->id, gl::GL_LINK_STATUS, &status);

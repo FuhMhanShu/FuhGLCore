@@ -11,6 +11,7 @@ void runFrustumTests();
 void runShaderIncludeTests();
 void runInfoTests();
 void runContextChainTests();
+void runGlslVariantTests();
 void runSolidTests();
 void runLightTests();
 void runMeshTests();

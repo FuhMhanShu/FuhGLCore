@@ -13,6 +13,7 @@ add_library(fuhglcore STATIC
     src/gl/error.cpp
     src/gl/info.cpp
     src/gl/shader.cpp
+    src/gl/glsl_variants.cpp
     src/gl/program.cpp
     src/gl/buffer.cpp
     src/gl/vao.cpp

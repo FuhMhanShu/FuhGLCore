@@ -57,6 +57,8 @@ struct Shader::Impl {
     gl::GLuint id = 0;
     Type type = Type::Vertex;
     bool compiled = false;
+    std::vector<gl::LocationBinding> attributes;
+    std::vector<gl::LocationBinding> fragOutputs;
 };
 
 Shader::Shader() : impl_(std::make_unique<Impl>()) {}
@@ -87,13 +89,34 @@ bool Shader::compile(const char* source) {
 bool Shader::compile(const char* const* sources, gl::GLsizei count, const gl::GLint* lengths) {
     if (!impl_->id) return false;
     const auto& f = gl::functions();
-    f.glShaderSource(impl_->id, count, sources, lengths);
+    impl_->attributes.clear();
+    impl_->fragOutputs.clear();
+    const gl::GlslTarget target = gl::activeGlslTarget();
+    if (target == gl::GlslTarget::Glsl330 || impl_->type == Type::Compute || count <= 0 || !sources) {
+        f.glShaderSource(impl_->id, count, sources, lengths); // GL >= 3.3: exactly the source we were given
+    } else {
+        // PI-3: concatenate (the GL would), convert the dialect, hand over one string
+        std::string joined;
+        for (gl::GLsizei i = 0; i < count; ++i) {
+            if (!sources[i]) continue;
+            if (lengths && lengths[i] >= 0) joined.append(sources[i], static_cast<std::size_t>(lengths[i]));
+            else joined += sources[i];
+        }
+        gl::GlslVariant variant = gl::makeGlslVariant(joined, target);
+        impl_->attributes = std::move(variant.attributes);
+        impl_->fragOutputs = std::move(variant.fragOutputs);
+        const char* src = variant.source.c_str();
+        f.glShaderSource(impl_->id, 1, &src, nullptr);
+    }
     f.glCompileShader(impl_->id);
     gl::GLint status = 0;
     f.glGetShaderiv(impl_->id, gl::GL_COMPILE_STATUS, &status);
     impl_->compiled = status == gl::GL_TRUE;
     return impl_->compiled;
 }
+
+const std::vector<gl::LocationBinding>& Shader::attributeBindings() const { return impl_->attributes; }
+const std::vector<gl::LocationBinding>& Shader::fragOutputBindings() const { return impl_->fragOutputs; }
 
 bool Shader::isCompiled() const { return impl_->compiled; }
 
