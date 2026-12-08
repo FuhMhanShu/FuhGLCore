@@ -50,7 +50,45 @@ struct WindowHints {
     bool resizable = true;
     int samples = 0;        ///< MSAA samples (0 = off)
     bool vsync = true;
+    /// @brief PI-2: when the requested context cannot be created, retry with (minGlMajor, minGlMinor)
+    /// (default 3.1, e.g. Mesa/V3D on the Raspberry Pi 4 offers desktop GL 3.1 but no 3.3 core).
+    /// Set false to fail instead. The version actually obtained is queried via gl::queryDeviceInfo().
+    bool allowVersionFallback = true;
+    int minGlMajor = 3;     ///< lowest GL major version accepted by the fallback
+    int minGlMinor = 1;     ///< lowest GL minor version accepted by the fallback
 };
+
+/// @brief PI-2: one context-creation attempt (version + profile).
+struct ContextRequest {
+    /// @brief Profile of the request. GL < 3.2 has no profiles: None passes no profile attribute.
+    enum class Profile { None, Core, Compatibility };
+    int major = 0;
+    int minor = 0;
+    Profile profile = Profile::None;
+    constexpr bool operator==(const ContextRequest& o) const {
+        return major == o.major && minor == o.minor && profile == o.profile;
+    }
+};
+
+/// @brief PI-2: ordered list of context requests Window::create() tries (pure, testable without GL).
+/// First the requested version/profile, then (allowVersionFallback) the minimum version. A request
+/// below 3.2 never carries a profile. Entries equal to an earlier one are dropped; a minimum above
+/// the request is ignored.
+inline std::vector<ContextRequest> contextRequestChain(const WindowHints& h) {
+    const auto profileFor = [&](int maj, int min) {
+        const bool hasProfiles = maj > 3 || (maj == 3 && min >= 2);
+        if (!hasProfiles) return ContextRequest::Profile::None;
+        return h.coreProfile ? ContextRequest::Profile::Core : ContextRequest::Profile::Compatibility;
+    };
+    std::vector<ContextRequest> chain;
+    chain.push_back({h.glMajor, h.glMinor, profileFor(h.glMajor, h.glMinor)});
+    const bool lower = h.minGlMajor < h.glMajor || (h.minGlMajor == h.glMajor && h.minGlMinor < h.glMinor);
+    if (h.allowVersionFallback && lower) {
+        const ContextRequest r{h.minGlMajor, h.minGlMinor, profileFor(h.minGlMajor, h.minGlMinor)};
+        if (!(r == chain.back())) chain.push_back(r);
+    }
+    return chain;
+}
 
 /// @brief Native window + OpenGL context (PIMPL, movable, non-copyable).
 class Window {
@@ -87,6 +125,10 @@ public:
     void destroy();
 
     bool isOpen() const;
+    /// @brief PI-2: the context request that succeeded (e.g. 3.1 after the fallback); all zero before create() or when only a legacy (version-unknown) context was available.
+    ContextRequest contextRequest() const { return obtained_; }
+    /// @brief PI-2: true if create() had to fall back from the first (requested) context request.
+    bool usedVersionFallback() const { return fellBack_; }
     bool shouldClose() const;
     void setShouldClose(bool value);
 
@@ -128,6 +170,8 @@ public:
 
 private:
     std::unique_ptr<Impl> impl_;
+    ContextRequest obtained_{};
+    bool fellBack_ = false;
 };
 
 } // namespace fuhgl

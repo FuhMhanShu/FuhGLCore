@@ -12,6 +12,7 @@ int main() {
     runFrustumTests();
     runShaderIncludeTests();
     runInfoTests();
+    runContextChainTests();
     runGlslVariantTests();
     runSolidTests();
     runLightTests();

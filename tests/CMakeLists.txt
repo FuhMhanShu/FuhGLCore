@@ -8,6 +8,7 @@ add_executable(fuhgl_tests
     test_frustum.cpp
     test_shader_includes.cpp
     test_info.cpp
+    test_context_chain.cpp
     test_glsl_variants.cpp
     test_solids.cpp
     test_light.cpp
@@ -53,6 +54,10 @@ add_executable(fuhgl_gl_smoke_solids gl_smoke_solids.cpp)
 target_link_libraries(fuhgl_gl_smoke_solids PRIVATE fuhglcore)
 add_test(NAME gl_smoke_solids COMMAND fuhgl_gl_smoke_solids)
 
+# PI-2: context version fallback chain (impossible 9.0 request -> 3.1 minimum).
+add_executable(fuhgl_gl_smoke_context_fallback gl_smoke_context_fallback.cpp)
+target_link_libraries(fuhgl_gl_smoke_context_fallback PRIVATE fuhglcore)
+add_test(NAME gl_smoke_context_fallback COMMAND fuhgl_gl_smoke_context_fallback)
 # PI-3: one 330 source compiled/linked as 330, 140 and 310 es (layout(location) restored at link).
 add_executable(fuhgl_gl_smoke_glsl_variants gl_smoke_glsl_variants.cpp)
 target_link_libraries(fuhgl_gl_smoke_glsl_variants PRIVATE fuhglcore)
@@ -225,7 +230,7 @@ set_tests_properties(
     gl_smoke_shadows gl_smoke_forward gl_smoke_deferred_fx gl_smoke_dsa gl_smoke_text
     gl_smoke_wireframe gl_smoke_p3 gl_smoke_reflection gl_smoke_instancing gl_smoke_pbr gl_smoke_csm gl_smoke_graph gl_smoke_taa gl_smoke_ssr
     gl_smoke_culling gl_smoke_bindless gl_smoke_dof gl_smoke_volfog gl_smoke_terrain gl_smoke_effects gl_smoke_lod
-    gl_smoke_forward_fx gl_smoke_glsl_variants
+    gl_smoke_forward_fx gl_smoke_context_fallback gl_smoke_glsl_variants
     PROPERTIES LABELS "gl_context" SKIP_RETURN_CODE 77)
 
 # F51 mesh upload smoke test: precomputed bounding sphere + sliced beginMeshData/continueMeshData

@@ -63,11 +63,13 @@ void runNoiseTests() {
         CHECK(std::fabs(v) < 2.f);
     }
 
-    // one-shot free functions match the Noise object with the same seed
-    CHECK(perlin2(0.8f, 1.9f, 7) == Noise(7).perlin2(0.8f, 1.9f));
-    CHECK(perlin3(0.8f, 1.9f, -0.4f, 7) == Noise(7).perlin3(0.8f, 1.9f, -0.4f));
-    CHECK(fbm2(0.8f, 1.9f, 3, 7) == Noise(7).fbm2(0.8f, 1.9f, 3));
-    CHECK(fbm3(0.8f, 1.9f, -0.4f, 3, 7) == Noise(7).fbm3(0.8f, 1.9f, -0.4f, 3));
+    // one-shot free functions match the Noise object with the same seed. Compared with a tolerance:
+    // GCC on aarch64 contracts a*b+c into FMA differently in the two call paths (bit-exact results
+    // across architectures need -ffp-contract=off, which the consumer decides — FuhGlGraphics sets it).
+    CHECK_NEAR(perlin2(0.8f, 1.9f, 7), Noise(7).perlin2(0.8f, 1.9f), 1e-5);
+    CHECK_NEAR(perlin3(0.8f, 1.9f, -0.4f, 7), Noise(7).perlin3(0.8f, 1.9f, -0.4f), 1e-5);
+    CHECK_NEAR(fbm2(0.8f, 1.9f, 3, 7), Noise(7).fbm2(0.8f, 1.9f, 3), 1e-5);
+    CHECK_NEAR(fbm3(0.8f, 1.9f, -0.4f, 3, 7), Noise(7).fbm3(0.8f, 1.9f, -0.4f, 3), 1e-5);
 
     // zero octaves -> 0
     CHECK(n.fbm2(1.f, 2.f, 0) == 0.f);

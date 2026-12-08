@@ -3,6 +3,8 @@
 // via wglGetProcAddress through fuhgl::gl::procAddress().
 
 #include "fuhgl/window.hpp"
+
+#include <cstdio>
 #include "fuhgl/gl/loader.hpp"
 
 #include "text_util.hpp"
@@ -239,20 +241,34 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
     constexpr int WGL_CONTEXT_CORE_PROFILE_BIT_ARB = 0x00000001;
     constexpr int WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB = 0x00000002;
 
-    if (wglCreateContextAttribsARB) {
-        const int attribs[] = {
-            WGL_CONTEXT_MAJOR_VERSION_ARB, hints.glMajor,
-            WGL_CONTEXT_MINOR_VERSION_ARB, hints.glMinor,
-            WGL_CONTEXT_PROFILE_MASK_ARB, hints.coreProfile ? WGL_CONTEXT_CORE_PROFILE_BIT_ARB
-                                                            : WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB,
-            0,
-        };
+    // PI-2: requested version first, then the configured minimum, then the legacy context.
+    const auto chain = contextRequestChain(hints);
+    for (std::size_t i = 0; wglCreateContextAttribsARB && i < chain.size() && !impl_->context; ++i) {
+        const ContextRequest& r = chain[i];
+        int attribs[9];
+        int n = 0;
+        attribs[n++] = WGL_CONTEXT_MAJOR_VERSION_ARB; attribs[n++] = r.major;
+        attribs[n++] = WGL_CONTEXT_MINOR_VERSION_ARB; attribs[n++] = r.minor;
+        if (r.profile != ContextRequest::Profile::None) {
+            attribs[n++] = WGL_CONTEXT_PROFILE_MASK_ARB;
+            attribs[n++] = r.profile == ContextRequest::Profile::Core ? WGL_CONTEXT_CORE_PROFILE_BIT_ARB
+                                                                      : WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB;
+        }
+        attribs[n++] = 0;
         impl_->context = wglCreateContextAttribsARB(impl_->hdc, nullptr, attribs);
+        if (impl_->context) {
+            obtained_ = r;
+            fellBack_ = i > 0;
+        }
     }
-    if (!impl_->context) impl_->context = wglCreateContext(impl_->hdc); // legacy fallback
+    if (!impl_->context) {
+        impl_->context = wglCreateContext(impl_->hdc); // legacy fallback (version unknown)
+        fellBack_ = true;
+    }
     wglMakeCurrent(impl_->hdc, impl_->context);
     wglDeleteContext(temp);
     if (!impl_->context) return false;
+    if (fellBack_) std::fprintf(stderr, "[fuhgl] GL %d.%d context not available, using %d.%d\n", hints.glMajor, hints.glMinor, obtained_.major, obtained_.minor);
 
     using WglSwapIntervalFn = BOOL (*)(int);
     if (auto wglSwapIntervalEXT = reinterpret_cast<WglSwapIntervalFn>(gl::procAddress("wglSwapIntervalEXT")))

@@ -57,7 +57,21 @@ struct Features {
     bool shaderStorage = false;        ///< GL >= 4.3 or GL_ARB_shader_storage_buffer_object
     bool textureArrays = false;        ///< GL >= 3.0 (sampler2DArray, CSM depth arrays)
     bool bindlessTextures = false;     ///< GL_ARB_bindless_texture (F35)
+    // PI-2: capabilities that differ between desktop GL 3.1 (Pi 4 / Mesa V3D) and 3.3+.
+    // Derived from version + extension list only (no framebuffer probe), see featuresFor().
+    bool floatRenderTargets = false;   ///< RGBA16F/32F colour attachments: GL >= 3.0 or ARB/EXT_color_buffer_*float
+    bool instancedArrays = false;      ///< glVertexAttribDivisor: GL >= 3.3 or GL_ARB_instanced_arrays
+    bool samplerObjects = false;       ///< GL >= 3.3 or GL_ARB_sampler_objects
+    bool timerQuery = false;           ///< GL >= 3.3 or GL_ARB_timer_query / GL_EXT_disjoint_timer_query
+    bool textureCompressionS3tc = false; ///< GL_EXT_texture_compression_s3tc (DXT1/3/5)
+    bool textureCompressionBc = false; ///< BC6H/BC7: GL >= 4.2 or GL_ARB_texture_compression_bptc
+    bool textureCompressionEtc2 = false; ///< GL >= 4.3 or GL_ARB_ES3_compatibility
+    bool textureCompressionAstc = false; ///< GL_KHR_texture_compression_astc_ldr / _hdr
 };
+
+/// @brief PI-2: derives the version/extension based flags of Features (everything except
+/// coreProfile and dsa, which need a live context). Pure function, unit-tested without GL.
+Features featuresFor(Version version, const std::vector<std::string>& extensions);
 
 /// @brief Everything queryable about the current context / GPU. Value type.
 struct DeviceInfo {

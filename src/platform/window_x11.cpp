@@ -2,6 +2,8 @@
 // so the library builds and links without any X11/OpenGL dev packages.
 
 #include "fuhgl/window.hpp"
+
+#include <cstdio>
 #include "fuhgl/gl/loader.hpp"
 
 #include "text_util.hpp"
@@ -335,24 +337,37 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
                             reinterpret_cast<const unsigned char*>(&version), 1);
     }
 
-    // Create the GL context (core profile if requested, with legacy fallback).
-    int ctxAttribs[] = {
-        GLX_CONTEXT_MAJOR_VERSION_ARB, hints.glMajor,
-        GLX_CONTEXT_MINOR_VERSION_ARB, hints.glMinor,
-        GLX_CONTEXT_PROFILE_MASK_ARB, hints.coreProfile ? GLX_CONTEXT_CORE_PROFILE_BIT_ARB
-                                                         : GLX_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB,
-        GLX_NONE,
-    };
-    if (api.glXCreateContextAttribsARB)
-        impl_->context = api.glXCreateContextAttribsARB(impl_->display, impl_->fbConfig, nullptr, 1, ctxAttribs);
+    // Create the GL context: requested version, then (PI-2) the configured minimum version,
+    // then the legacy glXCreateContext below.
+    const auto chain = contextRequestChain(hints);
+    for (std::size_t i = 0; api.glXCreateContextAttribsARB && i < chain.size() && !impl_->context; ++i) {
+        const ContextRequest& r = chain[i];
+        int attribs[9];
+        int n = 0;
+        attribs[n++] = GLX_CONTEXT_MAJOR_VERSION_ARB; attribs[n++] = r.major;
+        attribs[n++] = GLX_CONTEXT_MINOR_VERSION_ARB; attribs[n++] = r.minor;
+        if (r.profile != ContextRequest::Profile::None) {
+            attribs[n++] = GLX_CONTEXT_PROFILE_MASK_ARB;
+            attribs[n++] = r.profile == ContextRequest::Profile::Core ? GLX_CONTEXT_CORE_PROFILE_BIT_ARB
+                                                                      : GLX_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB;
+        }
+        attribs[n++] = GLX_NONE;
+        impl_->context = api.glXCreateContextAttribsARB(impl_->display, impl_->fbConfig, nullptr, 1, attribs);
+        if (impl_->context) {
+            obtained_ = r;
+            fellBack_ = i > 0;
+        }
+    }
     if (!impl_->context) {
         XVisualInfo* vis2 = api.glXGetVisualFromFBConfig(impl_->display, impl_->fbConfig);
         if (vis2 && api.glXCreateContext) {
             impl_->context = api.glXCreateContext(impl_->display, vis2, nullptr, 1);
             api.XFree(vis2);
+            fellBack_ = true; // legacy context, version unknown (obtained_ stays zero)
         }
     }
     if (!impl_->context) return false;
+    if (fellBack_) std::fprintf(stderr, "[fuhgl] GL %d.%d context not available, using %d.%d\n", hints.glMajor, hints.glMinor, obtained_.major, obtained_.minor);
 
     api.glXMakeCurrent(impl_->display, impl_->window, impl_->context);
 

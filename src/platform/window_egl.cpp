@@ -13,6 +13,8 @@
 // a real-compositor smoke test before being relied on.
 
 #include "fuhgl/window.hpp"
+
+#include <cstdio>
 #include "fuhgl/gl/loader.hpp"
 
 #include "text_util.hpp"
@@ -558,16 +560,29 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
         if (impl_->surface == EGL_NO_SURFACE) return false;
     }
 
-    const EGLint ctxAttribs[] = {
-        EGL_CONTEXT_MAJOR_VERSION, hints.glMajor,
-        EGL_CONTEXT_MINOR_VERSION, hints.glMinor,
-        EGL_CONTEXT_OPENGL_PROFILE_MASK,
-        static_cast<EGLint>(hints.coreProfile ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
-                                               : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT),
-        EGL_NONE,
-    };
-    impl_->context = egl.eglCreateContext(impl_->display, config, EGL_NO_CONTEXT, ctxAttribs);
+    // PI-2: try the requested version first, then the configured minimum (e.g. GL 3.1 on the Pi 4).
+    const auto chain = contextRequestChain(hints);
+    for (std::size_t i = 0; i < chain.size() && impl_->context == EGL_NO_CONTEXT; ++i) {
+        const ContextRequest& r = chain[i];
+        EGLint attribs[9];
+        int n = 0;
+        attribs[n++] = EGL_CONTEXT_MAJOR_VERSION; attribs[n++] = r.major;
+        attribs[n++] = EGL_CONTEXT_MINOR_VERSION; attribs[n++] = r.minor;
+        if (r.profile != ContextRequest::Profile::None) {
+            attribs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
+            attribs[n++] = static_cast<EGLint>(r.profile == ContextRequest::Profile::Core
+                                                   ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
+                                                   : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT);
+        }
+        attribs[n++] = EGL_NONE;
+        impl_->context = egl.eglCreateContext(impl_->display, config, EGL_NO_CONTEXT, attribs);
+        if (impl_->context != EGL_NO_CONTEXT) {
+            obtained_ = r;
+            fellBack_ = i > 0;
+        }
+    }
     if (impl_->context == EGL_NO_CONTEXT) return false;
+    if (fellBack_) std::fprintf(stderr, "[fuhgl] GL %d.%d context not available, using %d.%d\n", hints.glMajor, hints.glMinor, obtained_.major, obtained_.minor);
     // surfaceless contexts are made current without any surface (EGL_KHR_surfaceless_context)
     if (!egl.eglMakeCurrent(impl_->display, impl_->surface, impl_->surface, impl_->context)) return false;
     if (egl.eglSwapInterval) egl.eglSwapInterval(impl_->display, hints.vsync ? 1 : 0);

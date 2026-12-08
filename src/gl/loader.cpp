@@ -285,7 +285,7 @@ bool init() {
     g_lib = openGlLibrary();
     if (!g_lib) return false;
     for (const Entry& e : kEntries)
-        e.set(g_functions, lookupProc(e.name));
+        e.set(g_functions, resolveProc(e.name, &lookupProc));
     for (const DsaEntry& e : kDsaEntries)
         e.set(g_dsa, lookupProc(e.name));
     g_hasDsa = version().atLeast(4, 5) && g_dsa.glCreateBuffers != nullptr;
@@ -294,6 +294,23 @@ bool init() {
 }
 
 bool isInitialized() { return g_initialized; }
+
+void* resolveProc(const char* name, void* (*lookup)(const char*)) {
+    if (!name || !lookup) return nullptr;
+    if (void* p = lookup(name)) return p;
+    // PI-2: on GL 3.1 drivers (Mesa V3D) functions promoted to core in 3.2/3.3 may only be
+    // exported under their extension names (glVertexAttribDivisorARB, glGenSamplers has none, ...).
+    constexpr const char* kSuffixes[] = {"ARB", "EXT"};
+    char buf[128];
+    const std::size_t n = std::strlen(name);
+    if (n + 4 > sizeof buf) return nullptr;
+    for (const char* suf : kSuffixes) {
+        std::memcpy(buf, name, n);
+        std::memcpy(buf + n, suf, 4); // 3 chars + NUL
+        if (void* p = lookup(buf)) return p;
+    }
+    return nullptr;
+}
 
 void* procAddress(const char* name) {
     if (!name) return nullptr;
