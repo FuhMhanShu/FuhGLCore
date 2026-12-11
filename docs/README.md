@@ -9,6 +9,6 @@ and REQUIREMENTS.md at this level are English-only)
 ---
 
 🇬🇧 **English:** [Tutorials](en/tutorials/README.md) · [User guide](USER_GUIDE.md) ·
-[Development](DEVELOPMENT.md) · [Requirements](REQUIREMENTS.md)
+[Development](DEVELOPMENT.md) · [Requirements](REQUIREMENTS.md) · [Raspberry Pi](RASPBERRY_PI.md)
 
 🇩🇪 **Deutsch:** [Tutorials](de/tutorials/README.md) · [README.de.md](../README.de.md)

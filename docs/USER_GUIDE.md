@@ -25,6 +25,11 @@ library gives you safe, modern-C++ handles for GL objects:
 | Feature | Entry point | Tutorial |
 |---|---|---|
 | Native window + GL context | `fuhgl::Window` | [01](en/tutorials/01-window-and-first-triangle.md) |
+| Text input, clipboard, cursor shapes, file drop | `Window::setCharCallback()`, `setClipboardText()`, `setDropCallback()` | [01](en/tutorials/01-window-and-first-triangle.md) |
+| Framework entry point (window + loop + delta-time) | `fuhgl::App` (F55) | [Raspberry Pi guide](RASPBERRY_PI.md) |
+| Platform auto-detection + presets (Pi/Desktop/Headless) | `fuhgl::detectPlatformProfile()` (F54) | [Raspberry Pi guide](RASPBERRY_PI.md) |
+| GLES context path (EGL backend) | `WindowHints::api = GlApi::Gles` (F56) | [Raspberry Pi guide](RASPBERRY_PI.md) |
+| Fluent scene builder | `render::SceneBuilder` (F57) | — |
 | Shaders / programs (+ GLSL `#include`) | `Shader`, `Program` | [02](en/tutorials/02-shaders-programs-includes.md) |
 | Vertex buffers / VAOs | `Buffer`, `VertexArray` | [03](en/tutorials/03-buffers-and-vao.md) |
 | Textures 2D/3D/array/cube + samplers | `Texture`, `Sampler` | [04](en/tutorials/04-textures-and-samplers.md) |

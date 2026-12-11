@@ -9,6 +9,11 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- F57 render scene builder (`render/scene_builder.hpp`): fluent `render::SceneBuilder` API for declarative `SceneView` setup (camera, size, lights, items, fog, sun, shadows, environment, jitter, LOD); header-only, pure value type, backward compatible with manual `SceneView` filling. Feature macro `FUHGL_SCENE_BUILDER_F57`. Test: `test_scene_builder.cpp`.
+- F56 GLES context path (EGL backend): `WindowHints::api` (`GlApi::DesktopGL` default, `GlApi::Gles` for `EGL_OPENGL_ES_API`); context version via `EGL_CONTEXT_CLIENT_VERSION`, no profile mask on GLES. Feature macro `FUHGL_WINDOW_GLES_F56`. `profileFor(kind, GlApi::Gles)` in F54 produces a GLES Pi profile.
+- F55 framework entry point `fuhgl::App` (`app.hpp`, `src/app.cpp`): encapsulates window creation, event loop, delta-time, and swapBuffers into one `run()` call with `onUpdate`/`onRender` callbacks; auto-detects the platform (F54) and picks matching `WindowHints`; optional fixed delta time and FPS cap. Backward compatible — existing direct `Window` code is unaffected. Feature macro `FUHGL_APP_F55`. Example `examples/app_demo`, test `test_app.cpp`.
+- F54 platform detection (`platform.hpp`): `PlatformKind` (Desktop/RaspberryPi4/RaspberryPi5/Headless/Unknown), `detectPlatform()` from compile-time macros + GL renderer string ("V3D"/"VideoCore"), `hintsForPlatform()` / `profileFor()` presets (Pi: GL 3.3 request, fallback 3.1, no MSAA; headless: no vsync), `detectPlatformProfile()`. Header-only, pure. Feature macro `FUHGL_PLATFORM_F54`. Test: `test_platform.cpp`. Doc: `docs/RASPBERRY_PI.md`.
+- F53 window file drop: `Window::setDropCallback()` delivers absolute UTF-8 file paths dropped onto the window; feature macro `FUHGL_WINDOW_DROP_F53`; implemented for X11 (XDND v5), Win32 and Cocoa; Wayland and surfaceless backends store the callback but never fire it. Test `window_x11_drop` (Xvfb).
 - F52 window text support: `Window::setCharCallback()`, `setClipboardText()/clipboardText()`, `setCursorShape()`, extended `Key` set (Enter, Backspace, Delete, Insert, Tab, Home, End, PageUp/Down, Alt, F1–F12); feature macro `FUHGL_WINDOW_TEXT_F52`; implemented for X11, Win32, Cocoa, Wayland (US-layout text, in-process clipboard) and unsupported/surfaceless stubs. Fixes: Wayland letter key mapping, Win32 Shift/Ctrl/Alt side. Tests `test_window_text`, `window_x11_text` (Xvfb).
 - F51 mesh upload for streaming: `render::computeBoundingSphere()`, `Mesh::setMeshData(..., const Vec4*
   boundingSphere)` (no vertex scan on the calling thread) and the sliced `beginMeshData()` /
@@ -30,7 +35,7 @@ All notable changes to FuhGLCore are documented here. The format follows
   the callback renders into its own target (MSAA G-buffer, shadow maps, reflection FBO).
   Outputs may be declare-only externals (`addExternal(name, nullptr, w, h)`). Prerequisite
   for FuhGlGraphics' whole-frame render graph (A5 steps 1–2). Feature macro
-  `FUHGL_RENDER_GRAPH_F50`. Test: `gl_smoke_graph.cpp` (28/28 GL smoke tests green on Mesa
+  `FUHGL_RENDER_GRAPH_F50`. Test: `gl_smoke_graph.cpp` (33/33 GL smoke tests green on Mesa
   llvmpipe, `fuhgl_tests` 39 794 checks).
 - **F49 GpuCuller distance bands** (`render/culling.hpp`): `cull(viewProj, cameraPos)` with `setDistanceRange(min, max)` keeps only instances whose sphere centre lies in the camera-distance band — one culler per LOD level partitions the instances exactly (used by FuhGlGraphics LOD instance batches); `setBoundingSphere()` shares the sphere between levels. `cull(viewProj)` unchanged. Feature macro `FUHGL_GPU_CULLER_F49`. Test: `gl_smoke_culling.cpp`.
 - **F48 render graph: pass-through bypass, read validation, transient aliasing** (`render/graph.hpp`,

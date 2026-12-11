@@ -32,6 +32,7 @@ HEADERS += \
     $$files($$FUHGLCORE_DIR/include/fuhgl/render/*.hpp)
 SOURCES += \
     $$FUHGLCORE_DIR/src/skybox.cpp \
+    $$FUHGLCORE_DIR/src/app.cpp \
     $$files($$FUHGLCORE_DIR/src/gl/*.cpp) \
     $$files($$FUHGLCORE_DIR/src/gl/ext/*.cpp) \
     $$files($$FUHGLCORE_DIR/src/render/*.cpp)

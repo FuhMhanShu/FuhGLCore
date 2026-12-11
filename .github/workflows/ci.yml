@@ -100,6 +100,8 @@ jobs:
           timeout 10 xvfb-run -a ./build/examples/triangle || rc=$?
           # 124 = ran until timeout (window stayed open — good), 0 = clean exit; anything else fails the job
           if [ $rc -ne 0 ] && [ $rc -ne 124 ]; then exit 1; fi
+          # F52/F53 window text + drop tests under Xvfb (real X server, must pass — no skips allowed here)
+          xvfb-run -a ctest --test-dir build -C Release --output-on-failure -R "window_x11_text|window_x11_drop"
 
   arm64:
     # PI-2: native ARM64 build (Raspberry Pi 4/5 class CPU, baseline armv8-a — no -march=native),

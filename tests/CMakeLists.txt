@@ -27,6 +27,9 @@ add_executable(fuhgl_tests
     test_lod.cpp
     test_simplify.cpp
     test_window_text.cpp
+    test_platform.cpp
+    test_app.cpp
+    test_scene_builder.cpp
 )
 target_link_libraries(fuhgl_tests PRIVATE fuhglcore)
 add_test(NAME fuhgl_tests COMMAND fuhgl_tests)
@@ -247,8 +250,10 @@ if(UNIX AND NOT APPLE AND NOT FUHGL_LINUX_BACKEND STREQUAL "EGL")
     add_executable(fuhgl_window_x11_text window_x11_text.cpp)
     target_link_libraries(fuhgl_window_x11_text PRIVATE fuhglcore ${CMAKE_DL_LIBS})
     add_test(NAME window_x11_text COMMAND fuhgl_window_x11_text)
+    set_tests_properties(window_x11_text PROPERTIES SKIP_RETURN_CODE 77)
     # F53 file drop through XDND (a forked child plays the drag source)
     add_executable(fuhgl_window_x11_drop window_x11_drop.cpp)
     target_link_libraries(fuhgl_window_x11_drop PRIVATE fuhglcore ${CMAKE_DL_LIBS})
     add_test(NAME window_x11_drop COMMAND fuhgl_window_x11_drop)
+    set_tests_properties(window_x11_drop PROPERTIES SKIP_RETURN_CODE 77)
 endif()

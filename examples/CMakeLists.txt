@@ -39,3 +39,6 @@ target_link_libraries(showcase PRIVATE fuhglcore)
 
 add_executable(features features/main.cpp)
 target_link_libraries(features PRIVATE fuhglcore)
+
+add_executable(app_demo app_demo/main.cpp)
+target_link_libraries(app_demo PRIVATE fuhglcore)

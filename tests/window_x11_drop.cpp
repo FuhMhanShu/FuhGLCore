@@ -162,7 +162,7 @@ int runSource(const std::string& targetName) {
 int main() {
     if (!std::getenv("DISPLAY")) {
         std::fprintf(stderr, "window_x11_drop: no X display - SKIP\n");
-        return 0;
+        return 77;
     }
     {   // probe: libX11 must open the display before we fork (no connection shared across fork())
         void* lib = dlopen("libX11.so.6", RTLD_LAZY);
@@ -171,7 +171,7 @@ int main() {
         Display* d = open ? open(nullptr) : nullptr;
         if (!d) {
             std::fprintf(stderr, "window_x11_drop: cannot open the X display - SKIP\n");
-            return 0;
+            return 77;
         }
         close(d);
     }
@@ -179,7 +179,7 @@ int main() {
     fuhgl::Window w;
     if (!w.create("fuhgl_x11_drop", 64, 64)) {
         std::fprintf(stderr, "window_x11_drop: no GLX window possible here - SKIP\n");
-        return 0;
+        return 77;
     }
     std::vector<std::string> got;
     int calls = 0;

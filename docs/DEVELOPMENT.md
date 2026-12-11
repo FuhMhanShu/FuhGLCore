@@ -11,8 +11,10 @@ include/fuhgl/          public API (headers)
   gl/                   GL types, loader, error, state, RAII wrappers, sampler, sync, ubo
   math/                 vec / mat / func / frustum (header-only)
   cam/                  camera controllers (header-only)
-  render/               render pipelines: scene/mesh/material/forward/deferred
+  render/               render pipelines: scene/mesh/material/forward/deferred (+ scene_builder.hpp F57)
   window.hpp            native window API (PIMPL)
+  platform.hpp          F54: platform detection + preset profiles (header-only)
+  app.hpp               F55: framework entry point (App::run)
   skybox.hpp            skybox renderer
 src/gl/                 loader + wrapper implementations (PIMPL targets)
 src/platform/           window backends: window_x11.cpp, window_win32.cpp,
@@ -52,7 +54,7 @@ docs/                   README.md (language picker), USER_GUIDE.md, DEVELOPMENT.
 ## Loader design
 
 `gl::init()` opens the platform GL library and fills a curated `Functions` table
-(~90 core entry points used by the wrappers, GL 1.0–4.6) plus a `DsaFunctions` table
+(124 core entry points used by the wrappers, GL 1.0–4.6) plus a `DsaFunctions` table
 (GL 4.5, all-null when unsupported — check `gl::hasDsa()`). Anything else is available
 via `gl::procAddress("glAnyName")`. Windows note: functions above GL 1.1 need
 `wglGetProcAddress` with a current context — `Window::create()` handles the bootstrap

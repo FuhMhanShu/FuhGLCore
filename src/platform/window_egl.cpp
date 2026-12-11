@@ -164,6 +164,9 @@ using EGLint = int;
 using EGLenum = unsigned int;
 using EGLBoolean = unsigned int;
 constexpr EGLenum EGL_OPENGL_API = 0x30A2;
+constexpr EGLenum EGL_OPENGL_ES_API = 0x30A0;   // F56: GLES API binding
+constexpr EGLenum EGL_OPENGL_ES_BIT = 0x0004;  // F56: GLES renderable bit
+constexpr EGLenum EGL_CONTEXT_CLIENT_VERSION = 0x3098; // F56: GLES context version (same value as MAJOR_VERSION)
 constexpr EGLenum EGL_SURFACE_TYPE = 0x3033;
 constexpr EGLenum EGL_PBUFFER_BIT = 0x0001;
 constexpr EGLenum EGL_WINDOW_BIT = 0x0004;
@@ -539,11 +542,13 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
     }
     if (impl_->display == EGL_NO_DISPLAY) return false;
     if (!egl.eglInitialize(impl_->display, nullptr, nullptr)) return false;
-    if (!egl.eglBindAPI(EGL_OPENGL_API)) return false;
+    // F56: bind the requested API (Desktop GL or GLES)
+    const bool useGles = hints.api == GlApi::Gles;
+    if (!egl.eglBindAPI(useGles ? EGL_OPENGL_ES_API : EGL_OPENGL_API)) return false;
 
     const EGLint cfgAttribs[] = {
         EGL_SURFACE_TYPE, static_cast<EGLint>(impl_->useWayland ? EGL_WINDOW_BIT : EGL_PBUFFER_BIT),
-        EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+        EGL_RENDERABLE_TYPE, useGles ? EGL_OPENGL_ES_BIT : EGL_OPENGL_BIT,
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
         EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8,
         EGL_SAMPLE_BUFFERS, hints.samples > 0 ? 1 : 0,
@@ -560,19 +565,24 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
         if (impl_->surface == EGL_NO_SURFACE) return false;
     }
 
-    // PI-2: try the requested version first, then the configured minimum (e.g. GL 3.1 on the Pi 4).
+    // PI-2 + F56: try the requested version first, then the configured minimum (e.g. GL 3.1 on the Pi 4).
     const auto chain = contextRequestChain(hints);
     for (std::size_t i = 0; i < chain.size() && impl_->context == EGL_NO_CONTEXT; ++i) {
         const ContextRequest& r = chain[i];
         EGLint attribs[9];
         int n = 0;
-        attribs[n++] = EGL_CONTEXT_MAJOR_VERSION; attribs[n++] = r.major;
-        attribs[n++] = EGL_CONTEXT_MINOR_VERSION; attribs[n++] = r.minor;
-        if (r.profile != ContextRequest::Profile::None) {
-            attribs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
-            attribs[n++] = static_cast<EGLint>(r.profile == ContextRequest::Profile::Core
-                                                   ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
-                                                   : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT);
+        if (useGles) {
+            // F56: GLES context — version via EGL_CONTEXT_CLIENT_VERSION, no profile mask.
+            attribs[n++] = EGL_CONTEXT_CLIENT_VERSION; attribs[n++] = r.major;
+        } else {
+            attribs[n++] = EGL_CONTEXT_MAJOR_VERSION; attribs[n++] = r.major;
+            attribs[n++] = EGL_CONTEXT_MINOR_VERSION; attribs[n++] = r.minor;
+            if (r.profile != ContextRequest::Profile::None) {
+                attribs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
+                attribs[n++] = static_cast<EGLint>(r.profile == ContextRequest::Profile::Core
+                                                       ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
+                                                       : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT);
+            }
         }
         attribs[n++] = EGL_NONE;
         impl_->context = egl.eglCreateContext(impl_->display, config, EGL_NO_CONTEXT, attribs);
