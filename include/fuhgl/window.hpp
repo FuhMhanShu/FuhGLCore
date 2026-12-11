@@ -17,6 +17,7 @@
 
 #define FUHGL_WINDOW_DROP_F53 1 // feature macro: setDropCallback (files dropped onto the window)
 #define FUHGL_WINDOW_TEXT_F52 1 // feature macro: setCharCallback, clipboard, setCursorShape, extended Key set
+#define FUHGL_WINDOW_GLES_F56 1 // feature macro: GlApi::Gles (EGL backend requests an OpenGL ES context)
 
 namespace fuhgl {
 
@@ -42,6 +43,12 @@ enum class MouseButton : int { Left = 0, Right = 1, Middle = 2 };
 /// @brief F52: cursor appearance over the client area (setCursorShape()).
 enum class CursorShape : int { Arrow = 0, IBeam, Hand, Crosshair, ResizeHorizontal, ResizeVertical, ResizeAll };
 
+/// @brief F56: which GL API to request (EGL backend only; ignored on WGL/GLX/Cocoa).
+enum class GlApi {
+    DesktopGL, ///< EGL_OPENGL_API — default, backward compatible
+    Gles,      ///< EGL_OPENGL_ES_API — OpenGL ES (Raspberry Pi V3D native path)
+};
+
 /// @brief Creation hints for Window::create().
 struct WindowHints {
     int glMajor = 3;        ///< requested GL major version
@@ -50,6 +57,7 @@ struct WindowHints {
     bool resizable = true;
     int samples = 0;        ///< MSAA samples (0 = off)
     bool vsync = true;
+    GlApi api = GlApi::DesktopGL; ///< F56: GL API to request (EGL backend; default DesktopGL)
     /// @brief PI-2: when the requested context cannot be created, retry with (minGlMajor, minGlMinor)
     /// (default 3.1, e.g. Mesa/V3D on the Raspberry Pi 4 offers desktop GL 3.1 but no 3.3 core).
     /// Set false to fail instead. The version actually obtained is queried via gl::queryDeviceInfo().

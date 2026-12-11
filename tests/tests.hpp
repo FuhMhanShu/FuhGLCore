@@ -29,3 +29,6 @@ void runEffectsTests();
 void runLodTests();
 void runSimplifyTests();
 void runWindowTextTests();
+void runPlatformTests();
+void runAppTests();
+void runSceneBuilderTests();

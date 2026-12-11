@@ -117,7 +117,7 @@ int main() {
         Injector probe;
         if (!std::getenv("DISPLAY") || !probe.init()) {
             std::fprintf(stderr, "window_x11_text: no X display — SKIP\n");
-            return 0;
+            return 77;
         }
         probe.close(probe.dpy);
     }
@@ -147,7 +147,7 @@ int main() {
         kill(child, SIGKILL);
         waitpid(child, nullptr, 0);
         std::fprintf(stderr, "window_x11_text: no GLX window possible here — SKIP\n");
-        return 0;
+        return 77;
     }
 
     fuhgl::Window w;

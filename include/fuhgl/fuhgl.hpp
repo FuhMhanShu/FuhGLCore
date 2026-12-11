@@ -5,6 +5,8 @@
 
 #include "math.hpp"
 #include "window.hpp"
+#include "platform.hpp"
+#include "app.hpp"
 #include "cam.hpp"
 
 #include "gl/types.hpp"

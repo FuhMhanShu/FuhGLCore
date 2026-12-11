@@ -27,6 +27,7 @@ add_library(fuhglcore STATIC
     src/gl/transform_feedback.cpp
     src/gl/ext/bindless.cpp
     src/skybox.cpp
+    src/app.cpp
     src/render/mesh.cpp
     src/render/culling.cpp
     src/render/material.cpp

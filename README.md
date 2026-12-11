@@ -43,6 +43,8 @@ fog, TAA, SSR; the night look adds an IBL environment and lamp reflections) — 
   `Renderbuffer`, `UniformBuffer`, `Query`, `Fence`.
 - **Native window + GL context** — `fuhgl::Window`: Win32/WGL, X11/GLX, macOS/Cocoa,
   and on Linux an EGL backend (Wayland or surfaceless/headless). No windowing library needed.
+  Includes text input (`setCharCallback`), clipboard, cursor shapes and file drop
+  (`setDropCallback`) on supported backends.
 - **Math** — `fuhgl::math`: `Vec2/3/4`, `Mat3/Mat4` (column-major, ready for
   `glUniformMatrix*fv`), `perspective/ortho/lookAt/...`, `Frustum`, picking rays,
   `Quat` (rotations + `slerp`; `toMat4(q)` matches `rotate(angle, axis)`) and seeded
@@ -151,6 +153,9 @@ minGlMinor` (default **3.1**, what Mesa/V3D offers) and logs one line to stderr;
 obtained with `Window::contextRequest()` / `gl::queryDeviceInfo()`. `gl::Features` reports the
 capabilities that differ on GL 3.1 (float render targets, instanced arrays, sampler objects,
 timer queries, S3TC/BC/ETC2/ASTC), and the loader also resolves `…ARB` / `…EXT` names.
+**New (F54–F56):** automatic platform detection (`fuhgl::detectPlatformProfile()`), a framework
+entry point (`fuhgl::App`), and an optional GLES context path (`GlApi::Gles`) — see
+[Raspberry Pi guide](docs/RASPBERRY_PI.md).
 
 ## Quick start
 

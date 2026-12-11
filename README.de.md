@@ -46,7 +46,8 @@ Rays, Nebel, TAA, SSR; der Nacht-Look ergaenzt ein IBL-Environment und Lampen-Sp
   `Renderbuffer`, `UniformBuffer`, `Query`, `Fence`.
 - **Natives Fenster + GL-Kontext** — `fuhgl::Window`: Win32/WGL, X11/GLX, macOS/Cocoa,
   und unter Linux ein EGL-Backend (Wayland oder surfaceless/headless). Kein
-  Windowing-Framework nötig.
+  Windowing-Framework nötig. Inklusive Texteingabe (`setCharCallback`), Zwischenablage,
+  Cursor-Formen und Datei-Drop (`setDropCallback`) auf unterstützten Backends.
 - **Mathematik** — `fuhgl::math`: `Vec2/3/4`, `Mat3/Mat4` (spalten-major, direkt für
   `glUniformMatrix*fv` geeignet), `perspective/ortho/lookAt/...`, `Frustum`, Picking-Strahlen,
   `Quat` (Rotationen + `slerp`; `toMat4(q)` entspricht `rotate(Winkel, Achse)`) und geseedetes
@@ -152,6 +153,10 @@ die Plattform sie bietet; macOS ist bei 4.1 gedeckelt). Die API wirft keine Ausn
 bei Domain-Fehlern — Fehler werden als `bool`/Info-Log-Strings gemeldet (die
 C++-Standardbibliothek selbst kann weiterhin werfen, z. B. `std::bad_alloc`);
 Debug-Builds asserten und leiten GL-Debug-Ausgaben an einen Callback weiter.
+
+**ARM64 / Raspberry Pi (F54–F56):** automatische Plattform-Erkennung
+(`fuhgl::detectPlatformProfile()`), Framework-Einstieg (`fuhgl::App`) und optionaler
+GLES-Kontext (`GlApi::Gles`) — siehe [Raspberry-Pi-Anleitung](docs/RASPBERRY_PI.md).
 
 ## Schnellstart
 
