@@ -54,11 +54,15 @@ inline PlatformKind detectPlatform(const gl::DeviceInfo& info) {
     };
     if (has("V3D-2") || has("VideoCore VII")) return PlatformKind::RaspberryPi5;
     if (has("V3D") || has("VideoCore"))     return PlatformKind::RaspberryPi4;
+    if (info.version.major == 0 && info.renderer.empty()) return PlatformKind::Headless;
+    // A known renderer that is not V3D/VideoCore means a non-Pi GPU — trust the
+    // runtime string over the compile-time arch guess (an aarch64 server with an
+    // NVIDIA card is Desktop, not a Pi).
+    if (!info.renderer.empty()) return PlatformKind::Desktop;
 #if defined(__aarch64__) && (defined(__linux__) || defined(__linux))
     if (info.version.major < 3 || (info.version.major == 3 && info.version.minor < 3))
         return PlatformKind::RaspberryPi4; // aarch64 + low GL version → almost certainly V3D
 #endif
-    if (info.version.major == 0 && info.renderer.empty()) return PlatformKind::Headless;
     return detectPlatformCompileTime();
 }
 
