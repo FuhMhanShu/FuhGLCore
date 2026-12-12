@@ -98,6 +98,21 @@ separate engine project.
 | F57 | Fluent scene builder | `render/scene_builder.hpp` (header-only, pure): `render::SceneBuilder` with chained methods (`camera/size/clearColor/ambient/addLight(s)/addItem/fog/sun/shadow/cascades/environment/jitter/lodEnabled/build`); produces a `SceneView`; backward compatible with manual struct filling. Macro `FUHGL_SCENE_BUILDER_F57`. Test: `test_scene_builder.cpp` |
 | F26 | Review hygiene (docs/CI/API consistency, no functional changes) | (a) test semantics: ctest labels `unit` (no GL) vs `gl_context`, `SKIP_RETURN_CODE 77` → context-less runs report "Skipped" instead of silently passing, driver-capability gaps print `SKIP (driver capability): …`, ci.yml runs the two label sets as separate named steps and the Xvfb smoke accepts only rc 0/124; (b) REQUIREMENTS aligned with reality: document language line fixed (English), §1 goal includes the render layer, EGL/Wayland declared experimental build option, exception claim präzisiert, F1 notes macOS 4.1 cap; (c) structure/naming: `ForwardPipeline` moved to its own header `render/forward_pipeline.hpp` (pipeline.hpp = base class only), Pipeline-vs-Renderer roles documented in render headers, "Core" naming explained in README; (d) API: central texture-unit constants `render::kTextureUnit*` replacing magic numbers, `ForwardPipeline::create(w,h)` signature aligned with `DeferredPipeline` (size optional, only used for owned targets), empty `ForwardPipeline::Impl` PIMPL removed (plain handle-owning class), README loader claim qualified per-platform; (e) release hygiene: `CHANGELOG.md` started, tag `v0.1.0`, repo-description typo fixed |
 
+### 3.1 Planned: building blocks for FuhGlGraphics "image → 3D scene"
+
+Planned, not implemented. Driven by the FuhGlGraphics `IS-*` track (docs/project/image-to-scene.md
+in FuhGlGraphics). Non-goals stay: no image decoding, no asset loading, no scene graph in Core.
+
+| ID | Requirement | Details |
+|----|-------------|---------|
+| F58 | Camera intrinsics + off-centre projection (planned) | `math::Intrinsics {fx, fy, cx, cy, width, height}`; `perspectiveFromIntrinsics(intr, near, far)`; `fovFromFocal35mm` / `focalFromFov`; `unproject(pixel, depth, intr)` / `project(point, intr)`; `cam::FixedCamera` (explicit view + projection, `update()` no-op) |
+| F59 | Small dense linear algebra (planned) | symmetric 3×3 eigen-decomposition (Jacobi), 3×3 SVD, `solve(N×N)` / least squares for N ≤ 12 without allocations, plane fit from points, homography (DLT); header-only, deterministic x86-64/ARM64 within documented tolerance |
+| F60 | Background plate pass (planned) | forward + deferred: optional full-screen background texture behind geometry (opacity, letterbox/fill), unlit, optionally excluded from bloom/TAA; GLES 3.0 |
+| F61 | Shadow-catcher material (planned) | material flag: surface invisible except received shadow/AO, multiplied onto the background plate |
+| F62 | File drop event on `Window` (planned) | `onFileDrop(paths)` callback: Win32 `WM_DROPFILES`, X11 XDND (`text/uri-list`), Cocoa dragging destination; headless no-op; UTF-8 paths |
+| F63 | Point / splat rendering (planned) | `render::PointCloud`: positions + colours (+ size), round depth-tested splats via `gl_PointSize`, GLES-compatible |
+| — | Float textures + readback (check) | verify `R16F/R32F/R16` upload and readback on GL 3.3 + GLES 3.0 (FBO + `glReadPixels` on GLES); add missing format enums |
+
 ## 4. Non-functional requirements
 
 - **N1 Zero dependencies**: no third-party libraries to build or link; C++17
