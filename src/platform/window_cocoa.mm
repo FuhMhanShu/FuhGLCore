@@ -174,6 +174,9 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
         impl_->window = [[NSWindow alloc] initWithContentRect:frame styleMask:style
                                                     backing:NSBackingStoreBuffered defer:NO];
         if (!impl_->window) return false;
+        // ARC/PIMPL owns this window until destroy(). AppKit must not release
+        // it independently when the user clicks the red close button.
+        [impl_->window setReleasedWhenClosed:NO];
         [impl_->window setTitle:[NSString stringWithUTF8String:t.c_str()]];
         [impl_->window setAcceptsMouseMovedEvents:YES];
         FuhglGLView* glView = [[FuhglGLView alloc] initWithFrame:frame pixelFormat:format];
@@ -221,10 +224,21 @@ void Window::destroy() {
     }
     @autoreleasepool {
         if (impl_->context) {
-            [NSOpenGLContext clearCurrentContext];
+            if ([NSOpenGLContext currentContext] == impl_->context)
+                [NSOpenGLContext clearCurrentContext];
+            // Break the view/context association before releasing the window.
+            // NSOpenGLView also owns the context assigned during create().
+            NSView* view = impl_->window.contentView;
+            if ([view isKindOfClass:[NSOpenGLView class]])
+                [(NSOpenGLView*)view clearGLContext];
+            [impl_->context clearDrawable];
             impl_->context = nil; // ARC releases
         }
         if (impl_->window) {
+            // The close observer was removed above, so explicit destruction
+            // cannot reenter the application's user-close callback.
+            if ([impl_->window isVisible] || [impl_->window isMiniaturized])
+                [impl_->window close];
             impl_->window = nil; // ARC releases
         }
     }
