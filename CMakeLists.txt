@@ -7,7 +7,7 @@ option(FUHGL_BUILD_TESTS "Build FuhGLCore tests" ON)
 if(EMSCRIPTEN)
     # W1a: experimental platform slice, intentionally not the full SDK yet.
     # The desktop GL loader and renderer are ported in W2.
-    add_library(fuhglwebplatform STATIC src/platform/window_web.cpp src/platform/web_frame_loop.cpp src/platform/web_input.cpp)
+    add_library(fuhglwebplatform STATIC src/platform/window_web.cpp src/platform/web_frame_loop.cpp src/platform/web_input.cpp src/platform/web_host.cpp)
     add_library(FuhGLCore::web_platform ALIAS fuhglwebplatform)
     target_include_directories(fuhglwebplatform PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
     target_compile_features(fuhglwebplatform PUBLIC cxx_std_17)
@@ -15,6 +15,7 @@ if(EMSCRIPTEN)
     if(FUHGL_BUILD_EXAMPLES)
         add_subdirectory(examples/web_window)
         add_subdirectory(examples/web_input)
+        add_subdirectory(examples/web_host)
     endif()
     return()
 endif()
@@ -168,4 +169,5 @@ if(FUHGL_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
 

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FuhGLCore – Browser host</title>
+<style>
+*{box-sizing:border-box}body{margin:26px auto;max-width:860px;padding:0 20px;background:#101923;color:#e8f0f5;font:16px system-ui,sans-serif}
+h1{font-size:clamp(24px,4vw,36px);margin:0 0 8px}p{line-height:1.45;margin:8px 0}
+canvas{display:block;width:100%;height:100px;outline:1px solid #536c80;outline-offset:3px;margin:16px 0}
+label{display:block;font-weight:650;margin-bottom:8px}textarea{width:100%;min-height:110px;resize:vertical;background:#192936;color:#e8f0f5;border:1px solid #596e85;border-radius:6px;padding:10px;font:18px system-ui,sans-serif}
+section{padding:14px;border:1px solid #35485a;border-radius:8px;margin:14px 0}output{color:#b6d6e0;overflow-wrap:anywhere;display:block;margin:6px 0}
+button{padding:9px 13px;margin:4px 4px 4px 0;font:inherit}.legend{display:flex;flex-wrap:wrap;gap:14px;color:#c5d3df;font-size:14px}
+.legend span::before{content:'';display:inline-block;width:11px;height:11px;margin-right:6px;background:var(--swatch);border-radius:2px}
+</style></head>
+<body>
+<h1>FuhGLCore – Browser host</h1>
+<p id="status" role="status">Loading WebAssembly…</p>
+<canvas id="canvas" tabindex="0" width="640" height="100" aria-label="WebGL service metrics"></canvas>
+<div class="legend"><span style="--swatch:#4294f5">UTF-8 text</span><span style="--swatch:#1ad194">Imported bytes</span><span style="--swatch:#f7ab38">IME / operation state</span></div>
+<section>
+<label for="fuhgl-text">Text input</label>
+<textarea id="fuhgl-text" placeholder="Type text in any language" maxlength="131072"></textarea>
+<output id="text-metrics">Waiting…</output>
+<button id="copy" onclick="Module._fuhgl_demo_host_copy()">Copy to clipboard</button>
+<button id="paste" onclick="Module._fuhgl_demo_host_read()">Read clipboard</button>
+<button id="download-text" onclick="Module._fuhgl_demo_host_download_text()">Download text</button>
+</section>
+<section>
+<label>File exchange</label>
+<button id="import" onclick="Module._fuhgl_demo_host_import()">Import a file</button>
+<button id="download-file" disabled onclick="Module._fuhgl_demo_host_download_file()">Download imported bytes</button>
+<output id="operation" aria-live="polite">No operation yet</output>
+<output id="busy">Ready</output>
+</section>
+<button id="restart" onclick="Module._fuhgl_demo_host_restart()">Restart host services</button>
+<button id="stop" onclick="Module._fuhgl_demo_host_stop()">Stop</button>
+<script>var Module={canvas:document.getElementById('canvas'),onAbort:function(reason){
+  if(document.documentElement.dataset.result==='loading'){document.documentElement.dataset.result='failed';document.getElementById('status').textContent='WASM initialization failed: '+reason;}
+}};</script>
+{{{ SCRIPT }}}
+</body></html>
