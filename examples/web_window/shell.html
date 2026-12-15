@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FuhGLCore W1a – Browser window</title>
+<style>
+body { background:#101923;color:#e8f0f5;font:16px system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 20px; }
+canvas { display:block;width:100%;height: min(52vw,460px);min-height:180px;outline:1px solid #536c80;outline-offset:3px; }
+canvas:focus { outline-color:#40bb9a; }
+p { line-height:1.55; } #metrics { color:#b6d6e0;overflow-wrap:anywhere; }
+button { padding:8px 12px; }
+</style></head>
+<body>
+<h1>FuhGLCore – Browser window</h1>
+<p id="status" role="status">Loading WebAssembly…</p>
+<canvas id="canvas" tabindex="0" width="640" height="360" aria-label="Animated graphics test"></canvas>
+<p id="metrics">Waiting for the first frame…</p>
+<p>Click the canvas, hold the right arrow to move the blue tile, or press Escape to stop. Resize this page to test the two green framebuffer corners.</p>
+<button id="outside">Focus outside canvas</button>
+<script>var Module={canvas:document.getElementById('canvas'),onAbort:function(reason){
+  if(document.documentElement.dataset.result==='loading'){document.documentElement.dataset.result='failed';document.getElementById('status').textContent='WASM initialization failed: '+reason;}
+}};</script>
+{{{ SCRIPT }}}
+</body></html>

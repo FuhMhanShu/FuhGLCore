@@ -4,6 +4,20 @@ project(FuhGLCore VERSION 0.1.0 LANGUAGES CXX)
 option(FUHGL_BUILD_EXAMPLES "Build FuhGLCore examples" ON)
 option(FUHGL_BUILD_TESTS "Build FuhGLCore tests" ON)
 
+if(EMSCRIPTEN)
+    # W1a: experimental platform slice, intentionally not the full SDK yet.
+    # The desktop GL loader and renderer are ported in W2.
+    add_library(fuhglwebplatform STATIC src/platform/window_web.cpp src/platform/web_frame_loop.cpp)
+    add_library(FuhGLCore::web_platform ALIAS fuhglwebplatform)
+    target_include_directories(fuhglwebplatform PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+    target_compile_features(fuhglwebplatform PUBLIC cxx_std_17)
+    target_link_options(fuhglwebplatform INTERFACE "-sMIN_WEBGL_VERSION=2" "-sMAX_WEBGL_VERSION=2")
+    if(FUHGL_BUILD_EXAMPLES)
+        add_subdirectory(examples/web_window)
+    endif()
+    return()
+endif()
+
 if(APPLE)
     enable_language(OBJCXX)
 endif()

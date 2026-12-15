@@ -6,6 +6,10 @@ W0 implementation: [experimental triangle and tests](en/tutorials/web-w0-spike.m
 The W0 WASM build and real Chromium pixel/unsupported-context smoke passed in the [browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49606315818); the native CI gate must also remain green.
 No device performance result or browser SDK support is claimed.
 
+W1a implementation: [browser Window and requestAnimationFrame scheduler](en/tutorials/web-w1a-window.md) ([Deutsch](de/tutorials/web-w1a-window.md)).
+This is the experimental platform target, not the full SDK. W1b still covers pointer lock,
+touch/gamepad, extended input/host integration and App lifecycle; W2 handles loader/render portability.
+
 ## Priority and dependencies
 
 Start the small WebGL 2 feasibility spike now, independently of the active native editor,

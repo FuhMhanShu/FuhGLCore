@@ -1,7 +1,9 @@
 #pragma once
 
 /// @file window.hpp
-/// @brief Native window with an OpenGL context — no GLFW/SDL required.
+/// @brief Platform window with a graphics context — no GLFW/SDL required.
+/// The experimental WebAssembly platform target uses a host canvas (#canvas)
+/// and WebGL 2. W1a does not initialize the desktop GL loader (W2).
 ///
 /// Window::create() opens a platform-native window (Win32/WGL, X11/GLX,
 /// macOS Cocoa), creates an OpenGL context (3.3 core profile by default),
@@ -127,7 +129,8 @@ public:
     Window(Window&&) noexcept;
     Window& operator=(Window&&) noexcept;
 
-    /// @brief Creates the native window and its GL context and calls gl::init().
+    /// @brief Creates the platform window and its GL context. Native backends call gl::init().
+    /// W1a browser backend creates WebGL 2; supported GLES3 calls are direct until W2.
     /// @return false on failure (e.g. no display available in headless environments).
     bool create(std::string_view title, int width, int height, const WindowHints& hints = {});
     void destroy();
@@ -147,7 +150,7 @@ public:
     /// @brief Makes the GL context of this window current on the calling thread.
     void makeCurrent();
 
-    int width() const;  ///< window size in screen coordinates
+    int width() const;  ///< window size in screen/CSS coordinates
     int height() const;
     int framebufferWidth() const;  ///< size in pixels (differs from width() on HiDPI)
     int framebufferHeight() const;
