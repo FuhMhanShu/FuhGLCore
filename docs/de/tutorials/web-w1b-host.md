@@ -52,8 +52,18 @@ Die WebGL-Balken zeigen Textgröße, importierte Bytes sowie IME-/Anfragestatus.
 Für nichtlokales Hosting HTTPS verwenden. Chromium-CI testet die echte
 Browser-Zwischenablage, Downloads und Dateiauswahl sowie kontrollierte
 IME-, Ablehnungs- und Abbruchfälle. Reale OS-IME und Firefox/Safari sind
-noch nicht abgenommen. Der echte CI-Screenshot wird nach Prüfung hier
-ergänzt.
+noch nicht abgenommen.
+
+## Geprüfte Browser-Darstellung
+
+![Chromium-WebGL-Demo mit Unicode-Text und erfolgreichem Binärdateiimport](../../images/web-host-text-file.png)
+
+Echter Screenshot aus dem [erfolgreichen Browser-CI-Lauf](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49653600706).
+Die Demo erhielt 23 UTF-8-Bytes mit deutschen, CJK-, Emoji- und kombinierenden
+Zeichen sowie eine Datei mit zehn Binärbytes und Unicode-Dateinamen.
+CI prüfte die exakte Text-Zwischenablage, Textdownloads und den Binärdatei-
+Roundtrip (einschließlich Null- und Nicht-UTF-8-Bytes), Abbruch, Größenlimit,
+Ablehnung, laufende Anfragen und veraltete Promise-Ergebnisse.
 
 Die Demo verwendet Window + FrameLoop direkt. Der nichtblockierende
 App-Lebenszyklus folgt als W1b.3, gemeinsamer GL-Loader und Renderer als W2.

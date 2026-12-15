@@ -14,7 +14,9 @@ snapshots; merged after [browser CI](https://github.com/FuhMhanShu/FuhGLCore/act
 and native CI passed. Physical input hardware and wider device acceptance remain open.
 W1b.2 implementation: [browser host services](en/tutorials/web-w1b-host.md)
 ([Deutsch](de/tutorials/web-w1b-host.md)): UTF-8/IME-aware text snapshots and
-asynchronous clipboard, file import and download.
+asynchronous clipboard, file import and download. The [browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49653600706)
+verified real clipboard, exact file round-trips, size/permission/cancellation and stale result handling;
+tutorials include the actual Chromium screenshot.
 W1b.3 follow-up: non-blocking App lifecycle; real device and browser acceptance remain separate.
 The common loader/render portability remains W2.
 

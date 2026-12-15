@@ -77,8 +77,18 @@ The WebGL bars visualize UTF-8 size, imported bytes and operation/IME state.
 Use HTTPS for non-local hosting. The Chromium CI test uses actual browser
 clipboard permissions, downloads and file selection with controlled IME and
 denial/cancellation fixtures. Real OS IME, physical device and Firefox/Safari
-acceptance remain separate. The genuine CI screenshot is uploaded with the
-browser build and added to this tutorial after verification.
+acceptance remain separate.
+
+## Verified browser rendering
+
+![Chromium WebGL demo with Unicode text and successful binary file import](../../images/web-host-text-file.png)
+
+Actual screenshot from the [successful browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49653600706).
+The sample received 23 UTF-8 bytes containing German, CJK, emoji and combining
+characters, and imported a file with 10 binary bytes and a Unicode filename.
+CI checked the exact text clipboard/download and binary download round-trip
+(including zero and non-UTF-8 bytes), plus cancellation, size limits,
+denial, busy state and stale promise isolation.
 
 The demo uses Window + FrameLoop directly, not the blocking desktop App::run().
 W1b.3 will address non-blocking App lifecycle; W2 will port loader/render wrappers.
