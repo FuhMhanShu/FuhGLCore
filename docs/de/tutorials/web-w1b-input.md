@@ -46,10 +46,17 @@ entfernt die Eingabe-Listener und beendet das Rendering.
 
 CI testet WebAssembly in Chromium mit Browser-Protokoll-Toucheingaben,
 einer kontrollierten Gamepad-API-Testquelle (kein echtes Gamepad),
-echtem Pointer Lock soweit im Browser erlaubt, simulierten Lock-/Bewegungs-/
+echtem Pointer Lock soweit im Browser erlaubt, injizierten relativen DOM-
+Mausereignissen (Headless-CDP liefert keine Hardware-Deltas), simulierten Lock-/Bewegungs-/
 Ablehnungsfällen, Fokusverlust und Beenden. Reale Touchscreen-/Gamepad-Hardware
-und Firefox/Safari müssen noch geprüft werden. Der echte CI-Screenshot wird
-mit dem Browser-Build erzeugt und nach erfolgreichem Test in die Doku übernommen.
+und Firefox/Safari müssen noch geprüft werden. ## Geprüfte Multi-Touch-Darstellung
+
+![Echter Chromium-Screenshot: zwei aktive Touch-Kontakte und Gamepad-Testquelle](../../images/web-input-multitouch.png)
+
+Der Screenshot stammt aus dem erfolgreichen Touch-/Gamepad-Teil des
+[ersten W1b.1-CI-Laufs](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49647819899). Sichtbar sind beide Touch-Kontakte und die kontrollierte
+Gamepad-Testquelle, keine Prüfung physischer Controller oder Mäuse.
+Die ursprüngliche Headless-Mausbewegungsprüfung musste angepasst werden.
 
 W1b.1 ist noch keine vollständige App-Integration: Unicode/IME, asynchrone
 Zwischenablage/Dateien, nichtblockierender App-Lebenszyklus und weitere

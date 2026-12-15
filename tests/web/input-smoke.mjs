@@ -70,14 +70,17 @@ try {
   const result = await dataset(pointer);
   if (result.lock === '3') {
     assert.equal(await pointer.evaluate(()=>document.pointerLockElement?.id),'canvas');
-    const before = +result.dx;
-    await pointer.mouse.move(370,230);
-    await pointer.mouse.move(430,250);
-    await pointer.waitForFunction(old => +document.documentElement.dataset.dx !== old,before);
+    // Headless Chromium grants lock but CDP mouse.move does not provide
+    // hardware-relative deltas. Inject an explicit DOM event while the real
+    // browser lock is active; physical mouse acceptance is a separate gate.
+    await pointer.evaluate(() => {
+      document.dispatchEvent(new MouseEvent('mousemove',{movementX:32,movementY:-12}));
+    });
+    await expectState(pointer,{dx:+result.dx+32,dy:+result.dy-12});
     await pointer.screenshot({path:directory+'/web-input-pointer-lock.png'});
     await pointer.evaluate(()=>document.exitPointerLock());
     await expectState(pointer,{lock:1});
-    console.log('Chromium pointer lock granted; real relative motion and exit passed');
+    console.log('Chromium pointer lock granted and exited; injected DOM relative motion passed');
   } else console.log('Chromium denied/unavailable pointer lock; explicit fallback verified');
   await pointer.close();
 

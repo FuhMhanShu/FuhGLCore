@@ -78,11 +78,18 @@ and Stop to remove input listeners and stop rendering.
 
 CI builds the real WASM demo and exercises Chromium via browser-protocol
 multi-touch, a controlled Gamepad API fixture (not a physical controller),
-actual pointer lock when the browser grants it, deterministic simulated
+actual pointer lock when the browser grants it, injected relative DOM mouse
+events (headless CDP mouse movement does not supply hardware deltas), simulated
 lock/motion/denial, focus loss and teardown. Browser/device acceptance on
 physical touchscreen/controller hardware and Safari/Firefox is still pending.
-The real CI screenshot is uploaded with the browser build; actual screenshot
-documentation is added after a successful run.
+## Verified multi-touch visualization
+
+![Actual Chromium screenshot: two active touch contacts and gamepad fixture](../../images/web-input-multitouch.png)
+
+The screenshot comes from the successful touch/gamepad portion of the
+[first W1b.1 CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49647819899). Both touches and the controlled Standard Gamepad
+fixture are visible; no physical controller or mouse acceptance is implied.
+The initial headless relative-mouse assertion needed adjustment.
 
 W1b.1 is not yet a full App integration: Unicode/IME, asynchronous browser
 clipboard/files, non-blocking App lifecycle and wider device validation remain
