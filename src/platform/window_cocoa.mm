@@ -10,6 +10,7 @@
 #import <Cocoa/Cocoa.h>
 
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <vector>
@@ -112,6 +113,29 @@ struct Window::Impl {
     CharCallback onChar;
     DropCallback onDrop;
     NSCursor* cursor = nil; // F52: re-applied on mouse moves (AppKit resets it otherwise)
+
+    // Cocoa measures the view in points, whereas OpenGL's drawable is in
+    // backing pixels. Refresh both even on a backing-scale-only change.
+    // Publish the dimensions only after the actual rendering context has
+    // updated its drawable; clients may render directly from the callback.
+    void synchronizeDrawable(bool initial = false) {
+        NSView* view = window.contentView;
+        if (!view || !context) return;
+        const NSRect bounds = view.bounds;
+        const NSRect backing = [view convertRectToBacking:bounds];
+        const int nextWidth = int(std::lround(bounds.size.width));
+        const int nextHeight = int(std::lround(bounds.size.height));
+        const int nextFbWidth = window.miniaturized ? 0 : int(std::lround(backing.size.width));
+        const int nextFbHeight = window.miniaturized ? 0 : int(std::lround(backing.size.height));
+        if (!initial && nextWidth == width && nextHeight == height &&
+            nextFbWidth == fbWidth && nextFbHeight == fbHeight) return;
+        [context update];
+        width = nextWidth;
+        height = nextHeight;
+        fbWidth = nextFbWidth;
+        fbHeight = nextFbHeight;
+        if (!initial && onResize) onResize(width, height);
+    }
 };
 
 Window::Window() : impl_(std::make_unique<Impl>()) {}
@@ -150,9 +174,17 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
         impl_->window = [[NSWindow alloc] initWithContentRect:frame styleMask:style
                                                     backing:NSBackingStoreBuffered defer:NO];
         if (!impl_->window) return false;
+        // ARC/PIMPL owns this window until destroy(). AppKit must not release
+        // it independently when the user clicks the red close button.
+        [impl_->window setReleasedWhenClosed:NO];
         [impl_->window setTitle:[NSString stringWithUTF8String:t.c_str()]];
         [impl_->window setAcceptsMouseMovedEvents:YES];
         FuhglGLView* glView = [[FuhglGLView alloc] initWithFrame:frame pixelFormat:format];
+        // NSOpenGLView must manage the very same context we render into.
+        // Opt into a pixel-sized Retina surface before attaching the context.
+        [glView setWantsBestResolutionOpenGLSurface:YES];
+        [glView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+        [glView setOpenGLContext:impl_->context];
         [glView setDropCallbackPtr:&impl_->onDrop];
         [glView registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]]; // F53
         [impl_->window setContentView:glView];
@@ -174,12 +206,7 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
         [impl_->window makeKeyAndOrderFront:nil];
         [app activateIgnoringOtherApps:YES];
 
-        NSRect content = [impl_->window.contentView frame];
-        NSSize backing = [impl_->window.contentView convertSizeToBacking:content.size];
-        impl_->width = (int)content.size.width;
-        impl_->height = (int)content.size.height;
-        impl_->fbWidth = (int)backing.width;
-        impl_->fbHeight = (int)backing.height;
+        impl_->synchronizeDrawable(true);
         impl_->open = true;
         impl_->closeRequested = false;
         impl_->startTime = std::chrono::steady_clock::now();
@@ -197,10 +224,21 @@ void Window::destroy() {
     }
     @autoreleasepool {
         if (impl_->context) {
-            [NSOpenGLContext clearCurrentContext];
+            if ([NSOpenGLContext currentContext] == impl_->context)
+                [NSOpenGLContext clearCurrentContext];
+            // Break the view/context association before releasing the window.
+            // NSOpenGLView also owns the context assigned during create().
+            NSView* view = impl_->window.contentView;
+            if ([view isKindOfClass:[NSOpenGLView class]])
+                [(NSOpenGLView*)view clearGLContext];
+            [impl_->context clearDrawable];
             impl_->context = nil; // ARC releases
         }
         if (impl_->window) {
+            // The close observer was removed above, so explicit destruction
+            // cannot reenter the application's user-close callback.
+            if ([impl_->window isVisible] || [impl_->window isMiniaturized])
+                [impl_->window close];
             impl_->window = nil; // ARC releases
         }
     }
@@ -214,6 +252,7 @@ void Window::setShouldClose(bool value) { impl_->closeRequested = value; }
 void Window::pollEvents() {
     if (!impl_->window) return;
     @autoreleasepool {
+        impl_->synchronizeDrawable();
         NSEvent* ev = nil;
         while ((ev = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil
                                             inMode:NSDefaultRunLoopMode dequeue:YES]) != nil) {
@@ -284,19 +323,12 @@ void Window::pollEvents() {
                 default:
                     break;
             }
-            // Detect resizes (frame change) each poll.
-            NSRect content = [impl_->window.contentView frame];
-            const int w = (int)content.size.width, h = (int)content.size.height;
-            if (w != impl_->width || h != impl_->height) {
-                impl_->width = w;
-                impl_->height = h;
-                NSSize backing = [impl_->window.contentView convertSizeToBacking:content.size];
-                impl_->fbWidth = (int)backing.width;
-                impl_->fbHeight = (int)backing.height;
-                if (impl_->onResize) impl_->onResize(w, h);
-            }
+            // AppKit applies resize/backing changes while dispatching events.
             [NSApp sendEvent:ev];
+            impl_->synchronizeDrawable();
         }
+        // A resize or screen change can also arrive without a queued NSEvent.
+        impl_->synchronizeDrawable();
     }
 }
 
