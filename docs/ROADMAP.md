@@ -7,8 +7,12 @@ The W0 WASM build and real Chromium pixel/unsupported-context smoke passed in th
 No device performance result or browser SDK support is claimed.
 
 W1a implementation: [browser Window and requestAnimationFrame scheduler](en/tutorials/web-w1a-window.md) ([Deutsch](de/tutorials/web-w1a-window.md)).
-The [W1a browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49643712062) verified HiDPI resize, input, stop and context loss; the tutorials include the actual Chromium screenshot. This is the experimental platform target, not the full SDK. W1b still covers pointer lock,
-touch/gamepad, extended input/host integration and App lifecycle; W2 handles loader/render portability.
+The [W1a browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49643712062) verified HiDPI resize, input, stop and context loss; the tutorials include the actual Chromium screenshot. W1a was merged after the native and WebGL CI gates passed.
+W1b.1 implementation: [browser input adapter](en/tutorials/web-w1b-input.md)
+([Deutsch](de/tutorials/web-w1b-input.md)): multi-touch, pointer lock and Standard Gamepad
+snapshots; experimental browser-only target and browser CI acceptance.
+W1b follow-up: Unicode/IME, asynchronous clipboard/files, App lifecycle and device acceptance.
+The common loader/render portability remains W2.
 
 ## Priority and dependencies
 
@@ -49,3 +53,4 @@ References: [Emscripten OpenGL support](https://emscripten.org/docs/porting/mult
 [WebGL 2 specification](https://registry.khronos.org/webgl/specs/latest/2.0/),
 [Emscripten pthreads](https://emscripten.org/docs/porting/pthreads.html),
 [Emscripten WebGPU support](https://emscripten.org/docs/porting/multimedia_and_graphics/WebGPU-support.html).
+
