@@ -34,3 +34,9 @@ Native Builds bleiben unverändert.
 
 Der CI-Test erzeugt den echten Screenshot `web-window-hidpi.png`
 im Artefakt `fuhgl-webgl2-spike`.
+
+## Geprüfte Browser-Darstellung
+
+![CI-Screenshot bei DPR 2: blauer Block und zwei grüne Framebuffer-Ecken](../../images/web-window-hidpi.png)
+
+Echter Chromium-Screenshot aus dem [W1a-Browsertest](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49643712062): CSS-Größe 500 × 281, Framebuffer 1000 × 562. Beide Eckpixel wurden nach der Größenänderung geprüft; vor der Aufnahme wurden auch Eingabeereignisse getestet.

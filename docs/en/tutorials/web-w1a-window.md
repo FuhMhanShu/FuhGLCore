@@ -36,3 +36,9 @@ One canvas/context per page; native builds remain unchanged.
 
 CI artifact `fuhgl-webgl2-spike` contains the real screenshot
 `web-window-hidpi.png` after successfully running the test.
+
+## Verified browser rendering
+
+![CI screenshot at DPR 2: blue tile and two green framebuffer corners](../../images/web-window-hidpi.png)
+
+Actual Chromium screenshot from the [W1a browser test](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49643712062): CSS size 500 × 281, framebuffer 1000 × 562. Both corner pixels were verified after resizing; input events were exercised before capturing the image.

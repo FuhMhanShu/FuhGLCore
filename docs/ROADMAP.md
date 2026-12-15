@@ -7,7 +7,7 @@ The W0 WASM build and real Chromium pixel/unsupported-context smoke passed in th
 No device performance result or browser SDK support is claimed.
 
 W1a implementation: [browser Window and requestAnimationFrame scheduler](en/tutorials/web-w1a-window.md) ([Deutsch](de/tutorials/web-w1a-window.md)).
-This is the experimental platform target, not the full SDK. W1b still covers pointer lock,
+The [W1a browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49643712062) verified HiDPI resize, input, stop and context loss; the tutorials include the actual Chromium screenshot. This is the experimental platform target, not the full SDK. W1b still covers pointer lock,
 touch/gamepad, extended input/host integration and App lifecycle; W2 handles loader/render portability.
 
 ## Priority and dependencies
