@@ -1,0 +1,62 @@
+name: Experimental WebGL 2 spike
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Native capability unit test
+        run: |
+          cmake -S examples/web_spike -B build-web-unit -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web-unit
+          ctest --test-dir build-web-unit --output-on-failure
+      - name: Install pinned Emscripten SDK
+        run: |
+          git clone --depth 1 --branch 4.0.10 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.10
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.10
+      - name: Build WebAssembly
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcc --version
+          emcmake cmake -S examples/web_spike -B build-web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --target web_triangle --parallel 2
+          test -s build-web/web_triangle.wasm
+      - name: Install pinned browser test dependency
+        run: |
+          npm install --prefix tests/web --ignore-scripts --no-audit --no-fund
+          tests/web/node_modules/.bin/playwright install --with-deps chromium
+      - name: Browser render and unsupported-device smoke
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory build-web > /tmp/fuhgl-web-http.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:8000/web_triangle.html > /dev/null; then break; fi
+            sleep 1
+          done
+          node tests/web/smoke.mjs
+      - name: Upload browser build and real screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuhgl-webgl2-spike
+          path: |
+            build-web/web_triangle.html
+            build-web/web_triangle.js
+            build-web/web_triangle.wasm
+            build-web/artifacts/*.png
+          if-no-files-found: warn

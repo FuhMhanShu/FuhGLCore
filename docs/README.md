@@ -12,3 +12,5 @@ and REQUIREMENTS.md at this level are English-only)
 [Development](DEVELOPMENT.md) · [Requirements](REQUIREMENTS.md) · [Raspberry Pi](RASPBERRY_PI.md)
 
 🇩🇪 **Deutsch:** [Tutorials](de/tutorials/README.md) · [README.de.md](../README.de.md)
+
+Web platform / Web-Plattform: [Roadmap](ROADMAP.md) · [W0 tutorial (EN)](en/tutorials/web-w0-spike.md) · [W0 Tutorial (DE)](de/tutorials/web-w0-spike.md)

@@ -69,3 +69,6 @@ Testing/
 
 # generated doxygen output (CI uploads it as artifact instead)
 docs/doxygen/
+
+# Test-only browser tooling
+/tests/web/node_modules/
