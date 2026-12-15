@@ -28,6 +28,13 @@ Bei Erfolg erscheint ein grünes Dreieck auf dunklem Hintergrund und die
 Bestätigung der Pixelprüfung. Ohne WebGL 2 wird eine verständliche Meldung
 angezeigt. Das Beispiel nicht direkt über eine lokale Datei-URL starten.
 
+## Nachgewiesenes Browser-Ergebnis
+
+![Echter Chromium-Screenshot mit WebGL-Dreieck und Fähigkeiten](../../images/webgl2-triangle.png)
+
+Der erfolgreiche [Browser-CI-Lauf](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49606315818) vom 15.12.2026 hat dieses Bild tatsächlich aus C++/WASM gerendert.
+Vordergrund- und Hintergrundpixel sowie der Fehlerfall ohne Grafik-Kontext wurden überprüft.
+
 ## Automatische Prüfung
 
 ```sh
