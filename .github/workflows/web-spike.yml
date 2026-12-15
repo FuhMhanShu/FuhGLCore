@@ -25,6 +25,8 @@ jobs:
           ctest --test-dir build-web-unit --output-on-failure
           c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/web/window_detail_test.cpp -o build-web-unit/window_detail_test
           build-web-unit/window_detail_test
+          c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/web/input_detail_test.cpp -o build-web-unit/input_detail_test
+          build-web-unit/input_detail_test
       - name: Install pinned Emscripten SDK
         run: |
           git clone --depth 1 --branch 4.0.10 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
@@ -39,9 +41,10 @@ jobs:
           cmake --build build-web --target web_triangle --parallel 2
           test -s build-web/web_triangle.wasm
           emcmake cmake -S . -B build-web-platform -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-web-platform --target web_window --parallel 2
+          cmake --build build-web-platform --target web_window web_input --parallel 2
           mkdir -p build-web/platform
           cp build-web-platform/examples/web_window/web_window.{html,js,wasm} build-web/platform/
+          cp build-web-platform/examples/web_input/web_input.{html,js,wasm} build-web/platform/
       - name: Install pinned browser test dependency
         run: |
           npm install --prefix tests/web --ignore-scripts --no-audit --no-fund
@@ -57,6 +60,7 @@ jobs:
           done
           node tests/web/smoke.mjs
           node tests/web/window-smoke.mjs
+          node tests/web/input-smoke.mjs
       - name: Upload browser build and real screenshot
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -69,5 +73,9 @@ jobs:
             build-web/platform/web_window.html
             build-web/platform/web_window.js
             build-web/platform/web_window.wasm
+            build-web/platform/web_input.html
+            build-web/platform/web_input.js
+            build-web/platform/web_input.wasm
             build-web/artifacts/*.png
           if-no-files-found: warn
+

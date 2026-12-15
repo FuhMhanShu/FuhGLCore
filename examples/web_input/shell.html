@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FuhGLCore – Browser input</title>
+<style>
+*{box-sizing:border-box} body{margin:28px auto;max-width:900px;padding:0 20px;background:#101923;color:#e8f0f5;font:16px system-ui,sans-serif}
+h1{font-size:clamp(24px,4vw,36px);margin:0 0 8px} p{line-height:1.5;margin:12px 0}
+canvas{display:block;width:100%;height:min(49vw,380px);min-height:180px;outline:1px solid #536c80;outline-offset:3px;margin:18px 0}
+canvas:focus{outline-color:#40bb9a} .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+section{padding:12px;border:1px solid #35485a;border-radius:8px} section strong{display:block;margin-bottom:5px}
+output{color:#b6d6e0;overflow-wrap:anywhere} button{padding:9px 13px;margin:4px 4px 4px 0;font:inherit}
+.legend{display:flex;flex-wrap:wrap;gap:14px;color:#c5d3df}.legend span::before{content:'';display:inline-block;width:11px;height:11px;margin-right:6px;background:var(--swatch);border-radius:2px}
+</style></head>
+<body>
+<h1>FuhGLCore – Browser input</h1>
+<p id="status" role="status">Loading WebAssembly…</p>
+<canvas id="canvas" tabindex="0" width="640" height="360" aria-label="Touch, mouse and controller visualization"></canvas>
+<div class="legend"><span style="--swatch:#1ad194">Touches</span><span style="--swatch:#4294f5">Gamepad stick</span><span style="--swatch:#f7ab38">Relative mouse</span></div>
+<div class="metrics">
+<section><strong>Pointer lock</strong><output id="lock-state">Waiting…</output></section>
+<section><strong>Multi-touch</strong><output id="touch-state">Waiting…</output></section>
+<section><strong>Gamepad</strong><output id="gamepad-state">Waiting…</output></section>
+</div>
+<p>Touch the canvas with multiple fingers, focus it to use a standard gamepad, or lock the pointer to move the amber marker. Escape releases pointer lock.</p>
+<button id="lock" onclick="Module._fuhgl_demo_request_lock()">Lock pointer</button>
+<button id="unlock" onclick="Module._fuhgl_demo_exit_lock()">Release pointer</button>
+<button id="outside">Focus outside canvas</button>
+<button id="stop" onclick="Module._fuhgl_demo_stop_input()">Stop</button>
+<script>var Module={canvas:document.getElementById('canvas'),onAbort:function(reason){
+  if(document.documentElement.dataset.result==='loading'){document.documentElement.dataset.result='failed';document.getElementById('status').textContent='WASM initialization failed: '+reason;}
+}};</script>
+{{{ SCRIPT }}}
+</body></html>
