@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FuhGLCore • WebGL 2 proof</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; background: #101923; color: #e8f0f5; max-width: 720px; margin: 24px auto; padding: 0 16px; }
+    canvas { display: block; width: 100%; max-width: 640px; height: auto; border: 1px solid #536c80; }
+    pre { white-space: pre-wrap; color: #b6d6e0; }
+  </style>
+</head>
+<body>
+  <h1>FuhGLCore – WebGL 2 proof</h1>
+  <p id="status" role="status">Loading WebAssembly…</p>
+  <canvas id="canvas" width="640" height="360" aria-label="Rendered WebGL triangle"></canvas>
+  <h2>Browser capabilities</h2>
+  <pre id="capabilities">Waiting for the WebGL context…</pre>
+  <script>
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      onAbort: function(reason) {
+        if (document.documentElement.dataset.result === 'loading') {
+          document.documentElement.dataset.result = 'failed';
+          document.getElementById('status').textContent = 'WASM initialization failed: ' + reason;
+        }
+      }
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

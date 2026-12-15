@@ -2,7 +2,9 @@
 
 Status: planned (2026-12-15). This is an additive platform track; existing [requirements](REQUIREMENTS.md),
 native OpenGL backends, Raspberry Pi support and their test gates remain in force.
-No browser build or performance result is claimed yet.
+W0 implementation: [experimental triangle and tests](en/tutorials/web-w0-spike.md) ([Deutsch](de/tutorials/web-w0-spike.md)).
+The W0 WASM build and real Chromium pixel/unsupported-context smoke passed in the [browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49606315818); the native CI gate must also remain green.
+No device performance result or browser SDK support is claimed.
 
 ## Priority and dependencies
 
