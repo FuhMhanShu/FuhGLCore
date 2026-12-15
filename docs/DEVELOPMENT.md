@@ -3,6 +3,7 @@
 This is the *development-technical* part: architecture, conventions, build, tests, CI.
 The descriptive part is the [README](../README.md) and [USER_GUIDE.md](USER_GUIDE.md);
 the agreed requirements are in [REQUIREMENTS.md](REQUIREMENTS.md).
+The planned additive browser platform track is in [ROADMAP.md](ROADMAP.md).
 
 ## Repository layout
 
