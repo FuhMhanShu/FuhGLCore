@@ -1,0 +1,45 @@
+# FuhGLCore — Web platform roadmap
+
+Status: planned (2026-12-15). This is an additive platform track; existing [requirements](REQUIREMENTS.md),
+native OpenGL backends, Raspberry Pi support and their test gates remain in force.
+No browser build or performance result is claimed yet.
+
+## Priority and dependencies
+
+Start the small WebGL 2 feasibility spike now, independently of the active native editor,
+physics and content work in downstream projects. FuhGLCore owns the browser platform and
+graphics abstractions; [FuhGlGraphics](https://github.com/FuhMhanShu/FuhGlGraphics)
+owns graphics effects, generators and its editor; [FuhGameEngine](https://github.com/FuhMhanShu/FuhGameEngine)
+owns game logic, the game editor and player. Dependencies remain one-way.
+The initial browser target uses C++17 and Emscripten/WebAssembly; do not rewrite the
+engine in JavaScript. Keep the existing native API compatible.
+
+| Stage | Planned work | Exit gate |
+| --- | --- | --- |
+| W0 | Pinned Emscripten/CMake toolchain; experimental CI target; GLES/WebGL capability inventory; triangle prototype | Reproducible browser build, verified rendered pixels, useful failure message without WebGL 2, native CI remains green |
+| W1 | Canvas window/context and input adapter; browser-controlled non-blocking frame callbacks; resize, device-pixel ratio, focus, pointer lock, keyboard/mouse/touch/gamepad; context loss and cleanup | Browser tests for frame progression, resize/HiDPI, input and context recovery/failure; no clipped viewport; native lifecycle unchanged |
+| W2 | WebGL 2 / GLSL ES 300 shader variant; loader and capability checks by API family; buffers/textures/FBOs, forward lighting, instancing, shadow and readback fallbacks | Browser-lit scene, screenshot and pixel tests; shader and capability unit tests, including absent compute/SSBO/float-render-target features; no mandatory unsupported desktop GL calls |
+| W3 | Publish usable browser SDK target; support downstream WebGL scene/editor integration and document browser/device limits | FuhGlGraphics sample consumes the pinned Core revision; browser smoke tests and native package-consumer checks |
+| W4 (after W2/W3) | Evaluate an optional WebGPU backend and WGSL, using shared resource/render-pass abstractions; choose a concrete C/C++ API/toolchain via an ADR | Render the same reference scene on WebGL and WebGPU; compute/indirect-draw proof where supported; measured feature matrix; graceful fallback to WebGL 2 |
+
+WebGL 2 is based on GLES 3.0, **not** GLES 3.1 or desktop GL 3.3: do not advertise
+compute shaders, SSBOs, arbitrary GL entry points or unverified extensions based solely on a
+version number. Query draw-buffer limits and float color formats. Start single-threaded
+and keep the main thread responsive; worker/pthread variants require explicit testing
+and, for shared memory, the required cross-origin isolation headers.
+Use adapters for platform services and backend selection based on measured capabilities.
+Do not attempt to map every OpenGL function one-to-one onto WebGPU; share higher-level
+resource/pass contracts as needed and keep the existing OpenGL path intact.
+No mandatory WebGPU dependency, native GUI toolkit or new renderer inside the platform layer.
+
+Each stage lands as small reviewable PRs with unit tests, real-browser smoke tests in
+CI where applicable, documentation in English and German and genuine screenshots for
+visible features. Start with Chromium CI; validate Firefox, Safari and target ARM/touch
+devices before claiming support. Record frame time, memory and download size on reference
+scenes; do not promise FPS or feature parity before measurement.
+
+References: [Emscripten OpenGL support](https://emscripten.org/docs/porting/multimedia_and_graphics/OpenGL-support.html),
+[Emscripten runtime](https://emscripten.org/docs/porting/emscripten-runtime-environment.html),
+[WebGL 2 specification](https://registry.khronos.org/webgl/specs/latest/2.0/),
+[Emscripten pthreads](https://emscripten.org/docs/porting/pthreads.html),
+[Emscripten WebGPU support](https://emscripten.org/docs/porting/multimedia_and_graphics/WebGPU-support.html).
