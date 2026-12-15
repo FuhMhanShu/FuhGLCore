@@ -1,0 +1,5 @@
+add_executable(web_window main.cpp)
+target_link_libraries(web_window PRIVATE FuhGLCore::web_platform)
+set_target_properties(web_window PROPERTIES SUFFIX ".html" CXX_EXTENSIONS OFF)
+target_link_options(web_window PRIVATE "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/shell.html")
+set_property(TARGET web_window APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shell.html")

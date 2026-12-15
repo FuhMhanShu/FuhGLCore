@@ -13,4 +13,4 @@ and REQUIREMENTS.md at this level are English-only)
 
 🇩🇪 **Deutsch:** [Tutorials](de/tutorials/README.md) · [README.de.md](../README.de.md)
 
-Web platform / Web-Plattform: [Roadmap](ROADMAP.md) · [W0 tutorial (EN)](en/tutorials/web-w0-spike.md) · [W0 Tutorial (DE)](de/tutorials/web-w0-spike.md)
+Web platform / Web-Plattform: [Roadmap](ROADMAP.md) · [W0 tutorial (EN)](en/tutorials/web-w0-spike.md) · [W0 Tutorial (DE)](de/tutorials/web-w0-spike.md) · [W1a (EN)](en/tutorials/web-w1a-window.md) · [W1a (DE)](de/tutorials/web-w1a-window.md)
