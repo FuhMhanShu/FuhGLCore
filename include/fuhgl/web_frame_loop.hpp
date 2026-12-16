@@ -9,17 +9,20 @@ namespace fuhgl::web {
 /// should run; destruction/stop cancels the pending browser callback. Returning
 /// false from the callback stops scheduling. No blocking while-loop or sleep.
 /// Main browser thread only. Delta is in seconds, clamped after tab suspension.
-/// The regular App and desktop graphics loader remain unchanged until W1b/W2.
+/// Used by the browser App. The desktop GL loader is not linked until W2.
 class FrameLoop {
 public:
     using Callback = std::function<bool(double deltaSeconds)>;
+    using FailureCallback = std::function<void()>;
 
     FrameLoop();
     ~FrameLoop();
     FrameLoop(const FrameLoop&) = delete;
     FrameLoop& operator=(const FrameLoop&) = delete;
 
-    bool start(Callback callback);
+    /// If either the initial or a later scheduling request fails, stop and
+    /// invoke onFailure once (after clearing pending state).
+    bool start(Callback callback, FailureCallback onFailure = {});
     void stop();
     bool running() const;
 
@@ -29,3 +32,4 @@ private:
 };
 
 } // namespace fuhgl::web
+

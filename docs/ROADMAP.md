@@ -16,8 +16,14 @@ W1b.2 implementation: [browser host services](en/tutorials/web-w1b-host.md)
 ([Deutsch](de/tutorials/web-w1b-host.md)): UTF-8/IME-aware text snapshots and
 asynchronous clipboard, file import and download. The [browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49653600706)
 verified real clipboard, exact file round-trips, size/permission/cancellation and stale result handling;
-tutorials include the actual Chromium screenshot.
-W1b.3 follow-up: non-blocking App lifecycle; real device and browser acceptance remain separate.
+tutorials include the actual Chromium screenshot; W1b.2 merged after native CI passed.
+W1b.3 implementation: [non-blocking App lifecycle](en/tutorials/web-w1b-app.md)
+([Deutsch](de/tutorials/web-w1b-app.md)). Common App initialization/update/render/shutdown
+callbacks, non-blocking browser pacing, deterministic teardown and restart.
+The [browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49738168888) passed real rendering, lifecycle/restart, context
+loss and W0/W1 regressions; tutorials include the actual Chromium screenshot.
+W1 implementation is complete on the experimental target once native CI passes;
+real hardware and broader browser acceptance remain separate.
 The common loader/render portability remains W2.
 
 ## Priority and dependencies
@@ -59,5 +65,6 @@ References: [Emscripten OpenGL support](https://emscripten.org/docs/porting/mult
 [WebGL 2 specification](https://registry.khronos.org/webgl/specs/latest/2.0/),
 [Emscripten pthreads](https://emscripten.org/docs/porting/pthreads.html),
 [Emscripten WebGPU support](https://emscripten.org/docs/porting/multimedia_and_graphics/WebGPU-support.html).
+
 
 

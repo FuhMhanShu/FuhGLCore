@@ -9,6 +9,7 @@ namespace fuhgl::web {
 
 struct FrameLoop::State : std::enable_shared_from_this<State> {
     Callback callback;
+    FailureCallback onFailure;
     long pending = 0;
     bool active = false;
     bool first = true;
@@ -36,7 +37,9 @@ struct FrameLoop::State : std::enable_shared_from_this<State> {
     bool schedule() {
         pending = emscripten_request_animation_frame(&tick, this);
         if (pending <= 0) {
+            auto failure = std::move(onFailure);
             cancel();
+            if (failure) failure();
             return false;
         }
         return true;
@@ -48,22 +51,26 @@ struct FrameLoop::State : std::enable_shared_from_this<State> {
         if (pending > 0) emscripten_cancel_animation_frame(pending);
         pending = 0;
         callback = {};
+        onFailure = {};
     }
 };
 
 FrameLoop::FrameLoop() : state_(std::make_shared<State>()) {}
 FrameLoop::~FrameLoop() { stop(); }
 
-bool FrameLoop::start(Callback callback) {
-    if (!callback || state_->active) return false;
-    state_->callback = std::move(callback);
-    state_->first = true;
-    state_->active = true;
-    ++state_->generation;
-    return state_->schedule();
+bool FrameLoop::start(Callback callback, FailureCallback onFailure) {
+    auto state = state_; // retain even if a failure callback destroys its owner
+    if (!callback || state->active) return false;
+    state->callback = std::move(callback);
+    state->onFailure = std::move(onFailure);
+    state->first = true;
+    state->active = true;
+    ++state->generation;
+    return state->schedule();
 }
 
 void FrameLoop::stop() { state_->cancel(); }
 bool FrameLoop::running() const { return state_->active; }
 
 } // namespace fuhgl::web
+

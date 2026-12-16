@@ -1,42 +1,54 @@
 #include "fuhgl/app.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <thread>
 
 namespace fuhgl {
 
 int App::run() {
-    if (!renderCb_) return 1;
+    if (running() || !renderCb_) return 1;
+    phase_ = Phase::Starting;
+    stopRequested_ = false;
 
-    // F54: auto-detect platform profile if the user did not set explicit hints.
-    if (!hintsSet_) {
-        // Try runtime detection first (needs a context — we don't have one yet),
-        // so start with the compile-time profile; refine after window creation.
-        profile_ = detectPlatformProfile();
-        hints_ = profile_.hints;
+    // F54: select the compile-time profile before native context creation;
+    // an explicit platform profile supplies hints unless setHints overrides.
+    if (profileSet_) profile_ = profileOverride_;
+    else if (!hintsSet_) profile_ = detectPlatformProfile();
+    if (!hintsSet_) hints_ = profile_.hints;
+    if (!window_.create(title_, width_, height_, hints_)) {
+        phase_ = Phase::Idle;
+        return 1;
     }
 
-    if (!window_.create(title_, width_, height_, hints_)) return 1;
-
-    // F54: refine the profile now that we have a live GL context.
-    if (!hintsSet_) {
+    if (!hintsSet_ && !profileSet_) {
         profile_ = detectPlatformProfile(gl::queryDeviceInfo());
+    }
+    if (initCb_ && !initCb_(window_)) {
+        finishRun(AppStopReason::InitializationFailed);
+        return 1;
     }
 
     lastTime_ = window_.time();
-    while (!window_.shouldClose()) {
+    phase_ = Phase::Running;
+    while (!shouldStop()) {
+        phase_ = Phase::Frame;
         window_.pollEvents();
+        if (shouldStop()) break;
 
         const double now = window_.time();
         float dt = fixedDt_ > 0.f ? fixedDt_ : static_cast<float>(now - lastTime_);
         lastTime_ = now;
-        if (dt <= 0.f) dt = 1.f / 60.f;
-        if (dt > 0.25f) dt = 0.25f; // clamp huge gaps (debugger pause)
+        if (!std::isfinite(dt) || dt <= 0.f) dt = 1.f / 60.f;
+        if (dt > 0.25f) dt = 0.25f;
 
         if (updateCb_) updateCb_(dt);
+        if (shouldStop()) break;
         renderCb_(window_, dt);
+        if (shouldStop()) break;
         window_.swapBuffers();
 
+        phase_ = Phase::Running;
         if (maxFps_ > 0) {
             const double frameTarget = 1.0 / maxFps_;
             const double elapsed = window_.time() - now;
@@ -46,7 +58,26 @@ int App::run() {
             }
         }
     }
+    finishRun(AppStopReason::Requested);
     return 0;
+}
+
+void App::requestStop() {
+    if (phase_ == Phase::Idle || phase_ == Phase::Stopping) return;
+    stopRequested_ = true;
+    window_.setShouldClose(true);
+}
+
+void App::finishRun(AppStopReason reason) {
+    if (phase_ == Phase::Idle || phase_ == Phase::Stopping) return;
+    phase_ = Phase::Stopping;
+    if (shutdownCb_) shutdownCb_(window_, reason);
+    // Preserve native App's historical Window ownership after successful run:
+    // destruction/recreation remains owned by Window/App, not a new policy.
+    // Failed initialization must not keep an unusable native context alive.
+    if (reason == AppStopReason::InitializationFailed) window_.destroy();
+    stopRequested_ = false;
+    phase_ = Phase::Idle;
 }
 
 } // namespace fuhgl

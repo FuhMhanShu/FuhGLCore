@@ -1,78 +1,101 @@
 #pragma once
 
 /// @file app.hpp
-/// @brief F55: fuhgl::App — a minimal framework entry point that encapsulates the
-/// window creation, event loop, delta-time and swapchain into one run() call.
-/// Backward compatible: existing code that drives Window directly is unaffected.
+/// @brief F55: fuhgl::App encapsulates window creation, event polling,
+/// initialization, per-frame callbacks, presentation and shutdown.
+/// Native run() remains blocking. Emscripten run() starts an asynchronous
+/// scheduler: retain the App and its callback dependencies until stopped.
 
 #include "window.hpp"
 #include "platform.hpp"
-
+#if defined(__EMSCRIPTEN__)
+#include "web_frame_loop.hpp"
+#include "web_frame_timing.hpp"
+#endif
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 
-#define FUHGL_APP_F55 1 // feature macro: fuhgl::App framework entry point
+#define FUHGL_APP_F55 1
 
 namespace fuhgl {
 
-/// @brief F55: minimal application framework around fuhgl::Window.
-///
-/// Usage:
-/// @code
-///   fuhgl::App app;
-///   app.setTitle("Demo").setSize(1280, 720);
-///   app.onRender([](fuhgl::Window& w, float dt) {
-///       // ... draw ...
-///       w.swapBuffers();
-///   });
-///   return app.run();
-/// @endcode
-///
-/// The app auto-detects the platform (F54) and picks matching WindowHints unless
-/// overridden via setHints(). The render callback receives the window and the
-/// frame delta time; swapBuffers() is called automatically after onRender unless
-/// the callback calls it itself (detected via a flag).
+/// Why an initialized App lifecycle ended. A rejected run() without a window
+/// (e.g. missing render callback) does not invoke onShutdown.
+enum class AppStopReason { Requested, ContextLost, InitializationFailed, SchedulerFailed };
+
+/// @brief Common App entry point. Desktop: stack App + run(); browser: keep
+/// the App alive (e.g. static or owner-managed) because run() returns after
+/// starting requestAnimationFrame. Never move or destroy it inside a callback.
+/// On browser, direct GLES3 calls are supported; the desktop loader is W2.
 class App {
 public:
-    /// @brief Called once per frame before rendering. Receives delta time in seconds.
+    using InitCallback = std::function<bool(Window& window)>;
     using UpdateCallback = std::function<void(float dt)>;
-    /// @brief Called once per frame to render. Receives the window and delta time.
-    /// swapBuffers() is called automatically after this callback returns.
     using RenderCallback = std::function<void(Window& window, float dt)>;
+    using ShutdownCallback = std::function<void(Window& window, AppStopReason reason)>;
 
     App() = default;
+#if defined(__EMSCRIPTEN__)
+    /// Cancels pending frames and destroys the context without calling user
+    /// code. Explicit requestStop() is the orderly shutdown path.
+    ~App();
+    App(const App&) = delete;
+    App& operator=(const App&) = delete;
+    App(App&&) = delete;
+    App& operator=(App&&) = delete;
+#endif
 
-    /// @brief Window title (default "FuhGLCore").
     App& setTitle(std::string_view title) { title_ = title; return *this; }
-    /// @brief Initial window size in screen coordinates (default 1280x720).
     App& setSize(int width, int height) { width_ = width; height_ = height; return *this; }
-    /// @brief Override the window creation hints. By default the platform profile (F54) is used.
+
+    /// Explicit hints override any platform preset.
     App& setHints(const WindowHints& hints) { hints_ = hints; hintsSet_ = true; return *this; }
-    /// @brief Use a specific platform profile instead of auto-detection (F54).
-    App& setPlatformProfile(const PlatformProfile& profile) { profile_ = profile; return *this; }
-    /// @brief Fixed delta time per frame in seconds (default 1/60). Set 0 to use real elapsed time.
+    /// Explicit profile supplies default hints; the browser always reports Web.
+    App& setPlatformProfile(const PlatformProfile& profile) {
+        profileOverride_ = profile; profile_ = profile; profileSet_ = true; return *this;
+    }
+    /// Fixed seconds per frame (default 1/60); 0 uses elapsed time, capped at .25s.
     App& setFixedDeltaTime(float dt) { fixedDt_ = dt; return *this; }
-    /// @brief Optional frame-rate cap in frames per second (0 = uncapped, default).
+    /// Frame-rate cap (0 = uncapped). Browser pacing skips frames, never sleeps.
     App& setMaxFps(int fps) { maxFps_ = fps; return *this; }
 
-    /// @brief Register the per-frame update callback (optional).
+    /// Called once after successful Window::create(). Return false to abort
+    /// startup. onShutdown still runs, so partially initialized resources can
+    /// be released. All App callbacks must return normally, not throw.
+    App& onInit(InitCallback cb) { initCb_ = std::move(cb); return *this; }
     App& onUpdate(UpdateCallback cb) { updateCb_ = std::move(cb); return *this; }
-    /// @brief Register the render callback (required — run() returns 1 without one).
+    /// Required. The App presents after rendering unless a stop was requested.
     App& onRender(RenderCallback cb) { renderCb_ = std::move(cb); return *this; }
+    /// Called exactly once for an explicitly ended lifecycle with a created
+    /// window, before browser context destruction. On ContextLost, isOpen()
+    /// is false: release CPU/host resources, do not issue GL calls.
+    App& onShutdown(ShutdownCallback cb) { shutdownCb_ = std::move(cb); return *this; }
 
-    /// @brief Create the window and run the main loop until the window is closed.
-    /// @return 0 on normal exit, 1 if window creation failed or no render callback was set.
+    /// Native: returns at exit; browser: returns immediately after scheduling.
+    /// 0 = success (browser startup accepted), 1 = startup failure or active App.
+    /// Do not change callback registrations during a running lifecycle.
     int run();
 
-    /// @brief Access the underlying window (valid only inside/after run()).
+    /// Request an orderly stop; inside callbacks it is deferred until the
+    /// callback returns. In the idle browser between frames, stop immediately.
+    void requestStop();
+    /// True during initialization, frames and shutdown (also prevents reentry).
+    bool running() const { return phase_ != Phase::Idle; }
+
     Window& window() { return window_; }
     const Window& window() const { return window_; }
-
-    /// @brief The platform profile that was used (after run() or auto-detected lazily).
     const PlatformProfile& platformProfile() const { return profile_; }
 
 private:
+    enum class Phase { Idle, Starting, Running, Frame, Stopping };
+    void finishRun(AppStopReason reason);
+    bool shouldStop() const { return stopRequested_ || window_.shouldClose(); }
+    AppStopReason stopReason() const {
+        return window_.isOpen() ? AppStopReason::Requested : AppStopReason::ContextLost;
+    }
+
     Window window_;
     std::string title_ = "FuhGLCore";
     int width_ = 1280;
@@ -80,11 +103,23 @@ private:
     WindowHints hints_{};
     bool hintsSet_ = false;
     PlatformProfile profile_{};
+    PlatformProfile profileOverride_{};
+    bool profileSet_ = false;
     float fixedDt_ = 1.f / 60.f;
     int maxFps_ = 0;
+    InitCallback initCb_;
     UpdateCallback updateCb_;
     RenderCallback renderCb_;
+    ShutdownCallback shutdownCb_;
+    Phase phase_ = Phase::Idle;
+    bool stopRequested_ = false;
+#if defined(__EMSCRIPTEN__)
+    bool browserFrame(double elapsedSeconds);
+    web::detail::FrameTiming frameTiming_;
+    web::FrameLoop loop_; // destroyed before window_ and callbacks
+#else
     double lastTime_ = 0.0;
+#endif
 };
 
 } // namespace fuhgl
