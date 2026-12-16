@@ -6,7 +6,13 @@
 /// Pure value types + free functions (header-only, no GL handles, no PIMPL).
 
 #include "window.hpp"
+#if defined(__EMSCRIPTEN__)
+// The experimental web platform does not link the desktop GL loader yet.
+// Keep GLES3 header inclusion order independent. W2 supplies device queries.
+namespace fuhgl::gl { struct DeviceInfo; }
+#else
 #include "gl/info.hpp"
+#endif
 
 #include <string>
 #include <string_view>
@@ -22,6 +28,7 @@ enum class PlatformKind {
     RaspberryPi5,   ///< Linux aarch64, Mesa V3D-2 (VideoCore VII, GL 3.1 / GLES 3.1)
     Headless,       ///< no display, surfaceless EGL (CI runners, servers)
     Unknown,
+    Web,            ///< browser WebGL 2 / GLES 3.0-equivalent platform
 };
 
 /// @brief F54: a preset bundle of window hints + a human-readable name for one platform.
@@ -35,7 +42,9 @@ struct PlatformProfile {
 /// aarch64 + Linux is treated as Raspberry Pi unless the renderer says otherwise
 /// (detectPlatform(const gl::DeviceInfo&) refines this at runtime).
 inline PlatformKind detectPlatformCompileTime() {
-#if defined(__aarch64__) && (defined(__linux__) || defined(__linux))
+#if defined(__EMSCRIPTEN__)
+    return PlatformKind::Web;
+#elif defined(__aarch64__) && (defined(__linux__) || defined(__linux))
     return PlatformKind::RaspberryPi4;
 #elif defined(__APPLE__) || defined(_WIN32) || (defined(__linux__) && defined(__x86_64__))
     return PlatformKind::Desktop;
@@ -48,6 +57,10 @@ inline PlatformKind detectPlatformCompileTime() {
 /// "V3D" / "VideoCore" in GL_RENDERER identifies a Raspberry Pi (V3D = Pi 4,
 /// V3D-2 / "DRM" with a Broadcom SoC = Pi 5). Requires gl::init() + current context.
 inline PlatformKind detectPlatform(const gl::DeviceInfo& info) {
+#if defined(__EMSCRIPTEN__)
+    (void)info; // do not require desktop GL device queries in W1
+    return PlatformKind::Web;
+#else
     const std::string& r = info.renderer;
     auto has = [&](std::string_view needle) {
         return r.find(needle) != std::string::npos;
@@ -64,6 +77,7 @@ inline PlatformKind detectPlatform(const gl::DeviceInfo& info) {
         return PlatformKind::RaspberryPi4; // aarch64 + low GL version → almost certainly V3D
 #endif
     return detectPlatformCompileTime();
+#endif
 }
 
 /// @brief F54: preset WindowHints for a platform kind (pure, no GL needed).
@@ -78,6 +92,12 @@ inline WindowHints hintsForPlatform(PlatformKind kind) {
         h.minGlMajor = 3; h.minGlMinor = 1;
         h.samples = 0;       // MSAA is expensive on tile-based GPUs
         h.vsync = true;
+        break;
+    case PlatformKind::Web:
+        h.api = GlApi::Gles;
+        h.glMajor = h.minGlMajor = 3; h.glMinor = h.minGlMinor = 0;
+        h.coreProfile = false; h.allowVersionFallback = false;
+        h.samples = 0; h.vsync = true;
         break;
     case PlatformKind::Headless:
         h.glMajor = 3; h.glMinor = 3; h.coreProfile = true;
@@ -106,6 +126,7 @@ inline PlatformProfile profileFor(PlatformKind kind) {
     case PlatformKind::RaspberryPi4:  p.name = "Raspberry Pi 4 (V3D)"; break;
     case PlatformKind::RaspberryPi5:  p.name = "Raspberry Pi 5 (V3D-2)"; break;
     case PlatformKind::Headless:      p.name = "Headless"; break;
+    case PlatformKind::Web:           p.name = "WebGL 2"; break;
     default:                          p.name = "Unknown"; break;
     }
     return p;
@@ -131,3 +152,4 @@ inline PlatformProfile detectPlatformProfile() {
 }
 
 } // namespace fuhgl
+

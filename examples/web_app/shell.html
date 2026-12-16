@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FuhGLCore – Browser App</title>
+<style>
+*{box-sizing:border-box}body{margin:28px auto;max-width:860px;padding:0 20px;background:#101923;color:#e8f0f5;font:16px system-ui,sans-serif}
+h1{font-size:clamp(24px,4vw,36px);margin:0 0 8px}p{line-height:1.45;margin:10px 0}
+canvas{display:block;width:100%;height:min(45vw,320px);min-height:180px;outline:1px solid #536c80;outline-offset:3px;margin:18px 0}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+section{padding:12px;border:1px solid #35485a;border-radius:8px}section strong{display:block;margin-bottom:5px}
+output{color:#b6d6e0;overflow-wrap:anywhere}button{padding:9px 13px;margin:4px 4px 4px 0;font:inherit}
+label{display:block;margin:14px 0 6px}textarea{width:100%;height:50px;resize:vertical;color:#e8f0f5;background:#192936;border:1px solid #596e85;border-radius:6px;padding:8px;font:inherit}
+</style></head>
+<body>
+<h1>FuhGLCore – Browser App</h1>
+<p id="status" role="status">Loading WebAssembly…</p>
+<canvas id="canvas" tabindex="0" width="640" height="360" aria-label="Animated WebGL lifecycle test"></canvas>
+<div class="metrics">
+<section><strong>Frame callbacks</strong><output id="frames">Waiting…</output></section>
+<section><strong>Delta time</strong><output id="delta">Waiting…</output></section>
+<section><strong>Lifecycle</strong><output id="runs">Waiting…</output></section>
+<section><strong>Services</strong><output id="services">Waiting…</output></section>
+</div>
+<label for="fuhgl-text">Optional host text service</label><textarea id="fuhgl-text" placeholder="Type here while the App runs"></textarea>
+<p>Stop or restart the App without reloading the page. A fixed delta and frame-rate cap can be selected independently.</p>
+<button id="stop" onclick="Module._fuhgl_demo_app_stop()">Stop</button>
+<button id="start" onclick="Module._fuhgl_demo_app_start(0,0,0)">Start (real time)</button>
+<button id="slow" onclick="Module._fuhgl_demo_app_start(15,.02,0)">Start (15 FPS cap)</button>
+<script>var Module={canvas:document.getElementById('canvas'),onAbort:function(reason){
+  if(document.documentElement.dataset.result==='loading'){document.documentElement.dataset.result='failed';document.getElementById('status').textContent='WASM initialization failed: '+reason;}
+}};</script>
+{{{ SCRIPT }}}
+</body></html>
