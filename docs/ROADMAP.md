@@ -19,8 +19,11 @@ verified real clipboard, exact file round-trips, size/permission/cancellation an
 tutorials include the actual Chromium screenshot; W1b.2 merged after native CI passed.
 W1b.3 implementation: [non-blocking App lifecycle](en/tutorials/web-w1b-app.md)
 ([Deutsch](de/tutorials/web-w1b-app.md)). Common App initialization/update/render/shutdown
-callbacks, non-blocking browser pacing, deterministic teardown and restart. Real device
-and broader browser acceptance remain separate.
+callbacks, non-blocking browser pacing, deterministic teardown and restart.
+The [browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49738168888) passed real rendering, lifecycle/restart, context
+loss and W0/W1 regressions; tutorials include the actual Chromium screenshot.
+W1 implementation is complete on the experimental target once native CI passes;
+real hardware and broader browser acceptance remain separate.
 The common loader/render portability remains W2.
 
 ## Priority and dependencies

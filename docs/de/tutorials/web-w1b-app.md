@@ -56,7 +56,20 @@ angehängte Dienste. Stopp und Neustart erfolgen ohne Seitenreload; ein
 CI prüft WebGL-Rendering, Start, Stopp im Callback, Neustart, Initialisierungsfehler,
 Destruktor, Kontextverlust und nicht unterstützte Browser. Die deterministischen
 C++-Tests prüfen zusätzlich Scheduling-Fehler, Frame-Pacing und den nativen
-blockierenden Ablauf. Der echte Browser-Screenshot wird nach Verifikation ergänzt.
+blockierenden Ablauf.
+
+## Geprüfte Browser-Darstellung
+
+![Chromium-WebGL-App mit aktiven Frame-Callbacks und angehängten Eingabediensten](../../images/web-app-running.png)
+
+Echter Screenshot aus dem [erfolgreichen Browser-CI-Lauf](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49738168888).
+Die C++-App ist aus main zurückgekehrt und rendert WebGL-Frames mit beiden
+angehängten Diensten; das DOM-Textfeld bleibt bedienbar. CI prüfte echte
+Pixelfarben, mehrfachen Neustart, Stopp im Update/Render, Aufräumen nach
+Initialisierungsfehler, Destruktor, absichtlichen Kontextverlust und fehlendes
+WebGL. Native Unit-Tests prüfen den blockierenden Ablauf separat; deterministische
+rAF-Tests prüfen initiale und spätere Scheduling-Fehler. Keine Aussage zu
+Bildrate auf echter Hardware oder anderen Browsern.
 
 Der Renderer ist noch nicht komplett portiert. W2 übernimmt gemeinsame
 GL-Wrapper, Shader und schrittweisen Aufbau einer echten 3D-Szene.

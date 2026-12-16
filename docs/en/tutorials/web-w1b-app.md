@@ -92,4 +92,17 @@ WebGL rendering. The demo attaches Input and HostServices during init and remove
 them before window destruction. CI tests real WebGL context and lifecycle,
 including restart, stop during callbacks, context loss and unsupported browser;
 deterministic C++ tests additionally exercise scheduling failures and native
-blocking semantics. A genuine browser screenshot will be added after verification.
+blocking semantics.
+
+## Verified browser rendering
+
+![Chromium WebGL App demo with active frame callbacks and attached input/host services](../../images/web-app-running.png)
+
+Actual screenshot from the [successful browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49738168888).
+The C++ App has returned from main and is rendering WebGL frames with both
+adapter services attached; DOM text entry remains responsive. The test
+verified real pixel colors, repeated normal restart, stop inside update/render,
+failed-init cleanup, teardown, deliberate context loss and an unsupported
+WebGL device. Native unit tests separately cover blocking lifecycle;
+deterministic rAF tests cover initial and subsequent scheduling failures.
+No physical-device frame rate or cross-browser acceptance is implied.
