@@ -10,8 +10,14 @@ W1a implementation: [browser Window and requestAnimationFrame scheduler](en/tuto
 The [W1a browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49643712062) verified HiDPI resize, input, stop and context loss; the tutorials include the actual Chromium screenshot. W1a was merged after the native and WebGL CI gates passed.
 W1b.1 implementation: [browser input adapter](en/tutorials/web-w1b-input.md)
 ([Deutsch](de/tutorials/web-w1b-input.md)): multi-touch, pointer lock and Standard Gamepad
-snapshots; experimental browser-only target and browser CI acceptance.
-W1b follow-up: Unicode/IME, asynchronous clipboard/files, App lifecycle and device acceptance.
+snapshots; merged after [browser CI](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49648472362)
+and native CI passed. Physical input hardware and wider device acceptance remain open.
+W1b.2 implementation: [browser host services](en/tutorials/web-w1b-host.md)
+([Deutsch](de/tutorials/web-w1b-host.md)): UTF-8/IME-aware text snapshots and
+asynchronous clipboard, file import and download. The [browser CI run](https://github.com/FuhMhanShu/FuhGLCore/actions/runs/49653600706)
+verified real clipboard, exact file round-trips, size/permission/cancellation and stale result handling;
+tutorials include the actual Chromium screenshot.
+W1b.3 follow-up: non-blocking App lifecycle; real device and browser acceptance remain separate.
 The common loader/render portability remains W2.
 
 ## Priority and dependencies
@@ -53,4 +59,5 @@ References: [Emscripten OpenGL support](https://emscripten.org/docs/porting/mult
 [WebGL 2 specification](https://registry.khronos.org/webgl/specs/latest/2.0/),
 [Emscripten pthreads](https://emscripten.org/docs/porting/pthreads.html),
 [Emscripten WebGPU support](https://emscripten.org/docs/porting/multimedia_and_graphics/WebGPU-support.html).
+
 
