@@ -41,11 +41,13 @@ bool DeviceInfo::hasExtension(const char* name) const {
 std::string DeviceInfo::report() const {
     std::string out;
     char buf[512];
-    if (api.family == ApiFamily::WebGL)
+    if (api.family == ApiFamily::WebGL) {
         std::snprintf(buf, sizeof buf, "WebGL %d (OpenGL ES %d.%d)\n", api.version.major - 1, api.version.major, api.version.minor);
-    else if (api.family == ApiFamily::GLES)
+        out += buf;
+    } else if (api.family == ApiFamily::GLES) {
         std::snprintf(buf, sizeof buf, "OpenGL ES %d.%d\n", api.version.major, api.version.minor);
-    if (api.es()) out += buf;
+        out += buf;
+    }
     std::snprintf(buf, sizeof buf, "%s%d.%d%s\n  Vendor:     %s\n  Renderer:   %s\n  GLSL:       %s\n  Version:    %s\n",
                   api.es() ? "  Context:    " : "OpenGL ", version.major, version.minor,
                   features.coreProfile ? " (core profile)" : "",
