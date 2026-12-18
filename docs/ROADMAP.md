@@ -57,7 +57,10 @@ each other's consumers. `tests/package` is built in CI against the installed nat
 Windows, macOS), the installed web SDK and a source checkout, and checked in Chromium. The guide
 documents browser/device limits; `tests/web/measure.mjs` records download size, startup and frame
 time of the reference scenes.
-Open in W3: W3b, a FuhGlGraphics browser sample that consumes the pinned Core revision.
+W3b implementation (in FuhGlGraphics): `examples/web_demo` renders the G3 demo scene (deferred, TAA,
+IBL, CSM) in Chromium on the web SDK, pinned to a tested Core revision
+(`FUHGLGRAPHICS_FUHGLCORE_WEB_GIT_TAG`); move the pin to the merge commit once the web SDK is on
+`main`. `FUHGL_GL_API_FAMILY_W2A` in `loader.hpp` lets consumers detect `gl::Api`. W3 is complete.
 
 ## Priority and dependencies
 
