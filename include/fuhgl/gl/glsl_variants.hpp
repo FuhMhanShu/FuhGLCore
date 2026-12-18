@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file glsl_variants.hpp
-/// @brief PI-3: derives GLSL 1.40 (desktop GL 3.1) and 3.10 es variants from the embedded
+/// @brief PI-3/W2: derives GLSL 1.40 (desktop GL 3.1), 3.00 es (WebGL 2 / GLES 3.0) and 3.10 es variants from the embedded
 /// `#version 330 core` shader sources, so one source serves GL 3.3+ and the Raspberry Pi 4.
 ///
 /// Supported GLSL subset of the embedded shaders (what the variants guarantee):
@@ -29,6 +29,7 @@ enum class GlslTarget {
     Glsl330,   ///< `#version 330 core` — the embedded sources verbatim (bit-identical)
     Glsl140,   ///< `#version 140` — desktop GL 3.1 (Mesa V3D on the Pi 4)
     Glsl310Es, ///< `#version 310 es` — OpenGL ES 3.1 (prepared for the PI-7 GLES path)
+    Glsl300Es, ///< `#version 300 es` — WebGL 2 / OpenGL ES 3.0 (W2 browser path)
 };
 
 /// @brief A name bound to a location that Program::link() must set before linking.
@@ -48,17 +49,21 @@ struct GlslVariant {
 /// a source with another `#version` line is returned unchanged for every target. Pure function.
 GlslVariant makeGlslVariant(std::string_view source330, GlslTarget target);
 
-/// @brief Target for a context version: >= 3.3 -> Glsl330, otherwise Glsl140.
+/// @brief Target for a desktop context version: >= 3.3 -> Glsl330, otherwise Glsl140.
 GlslTarget glslTargetFor(Version contextVersion);
 
+/// @brief Target for an API family: desktop as above; GLES >= 3.1 -> Glsl310Es;
+/// GLES 3.0 and WebGL 2 -> Glsl300Es.
+GlslTarget glslTargetFor(Api contextApi);
+
 /// @brief Forces a target (for tests / CI), or restores the automatic choice with std::nullopt.
-/// The environment variable FUHGL_GLSL_TARGET (330 | 140 | 310es) sets the initial override.
+/// The environment variable FUHGL_GLSL_TARGET (330 | 140 | 310es | 300es) sets the initial override.
 void setGlslTargetOverride(std::optional<GlslTarget> target);
 
-/// @brief Target used by Shader::compile(): the override if set, otherwise glslTargetFor(version()).
+/// @brief Target used by Shader::compile(): the override if set, otherwise glslTargetFor(api()).
 GlslTarget activeGlslTarget();
 
-/// @brief "330", "140" or "310es".
+/// @brief "330", "140", "310es" or "300es".
 const char* glslTargetName(GlslTarget target);
 
 } // namespace fuhgl::gl

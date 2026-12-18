@@ -7,7 +7,9 @@
 #include <cstdio>
 #include <cstring>
 
-#if defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+    #include <emscripten/html5_webgl.h>
+#elif defined(_WIN32)
     #ifndef WIN32_LEAN_AND_MEAN
         #define WIN32_LEAN_AND_MEAN
     #endif
@@ -23,7 +25,17 @@ Functions g_functions{};
 bool g_initialized = false;
 void* g_lib = nullptr; // handle of the platform GL library
 
-#if defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+
+// W2: the browser has no GL library to open; WebGL entry points come from Emscripten's GL
+// emulation. Function pointers cost an indirect call each, which keeps one code path for the
+// wrappers on every platform (see docs/en/tutorials/web-w2a-gl.md).
+int g_webLib = 0;
+void* openGlLibrary() { return &g_webLib; }
+
+void* lookupProc(const char* name) { return emscripten_webgl_get_proc_address(name); }
+
+#elif defined(_WIN32)
 
 void* openGlLibrary() {
     if (HMODULE h = LoadLibraryA("opengl32.dll")) return static_cast<void*>(h);
@@ -328,6 +340,13 @@ Version version() {
     return {};
 }
 
+Api api() {
+    if (g_functions.glGetString)
+        if (const GLubyte* s = g_functions.glGetString(GL_VERSION))
+            return parseApi(reinterpret_cast<const char*>(s));
+    return {};
+}
+
 std::vector<std::string> extensions() {
     std::vector<std::string> result;
     if (g_functions.glGetStringi && g_functions.glGetIntegerv) {
@@ -356,6 +375,32 @@ Version parseVersion(const char* versionString) {
         v.major = v.minor = 0;
     }
     return v;
+}
+
+Api parseApi(const char* versionString) {
+    Api a;
+    if (!versionString) return a;
+    const auto versionAfter = [](const char* p) {
+        Version v;
+        if (!p || std::sscanf(p, "%d.%d", &v.major, &v.minor) != 2) v.major = v.minor = 0;
+        return v;
+    };
+    if (const char* web = std::strstr(versionString, "WebGL ")) {
+        a.family = ApiFamily::WebGL;
+        const Version webVersion = versionAfter(web + 6);
+        // WebGL 1 is ES 2.0, WebGL 2 is ES 3.0 (Emscripten reports "OpenGL ES 3.0 (WebGL 2.0 ...)")
+        if (webVersion.major > 0) a.version = Version{webVersion.major + 1, 0};
+        return a;
+    }
+    if (std::strncmp(versionString, "OpenGL ES", 9) == 0) {
+        const char* p = versionString + 9;
+        while (*p && (*p < '0' || *p > '9')) ++p; // "OpenGL ES 3.2", "OpenGL ES-CM 1.1"
+        a.family = ApiFamily::GLES;
+        a.version = versionAfter(p);
+        return a;
+    }
+    a.version = parseVersion(versionString);
+    return a;
 }
 
 std::vector<std::string> splitExtensions(const char* extensionsString) {

@@ -105,4 +105,46 @@ void runInfoTests() {
         CHECK(empty.extensions.empty());
         CHECK((empty.version == Version{0, 0}));
     }
+
+    // enum values from the Khronos registry (were 0x8D6A/0x8D6B, which the browser rejects)
+    CHECK(GL_MAX_ELEMENTS_VERTICES == 0x80E8);
+    CHECK(GL_MAX_ELEMENTS_INDICES == 0x80E9);
+
+    // W2: capability rules by API family (absent compute/SSBO/float targets are reported, not assumed)
+    {
+        const Features webBare = featuresFor(Api{ApiFamily::WebGL, {3, 0}}, {});
+        CHECK(!webBare.compute && !webBare.shaderStorage && !webBare.floatRenderTargets);
+        CHECK(!webBare.textureReadback && !webBare.bufferMapping && !webBare.polygonMode);
+        CHECK(!webBare.drawIndirect && !webBare.baseVertex && !webBare.debugOutput);
+        CHECK(!webBare.textureCompressionEtc2 && !webBare.timerQuery && !webBare.dsa);
+        CHECK(webBare.instancedArrays && webBare.samplerObjects && webBare.textureArrays);
+        const Features web = featuresFor(Api{ApiFamily::WebGL, {3, 0}},
+            {"GL_EXT_color_buffer_float", "GL_EXT_texture_filter_anisotropic", "GL_WEBGL_compressed_texture_etc",
+             "GL_EXT_disjoint_timer_query_webgl2", "GL_WEBGL_compressed_texture_s3tc"});
+        CHECK(web.floatRenderTargets && web.anisotropicFiltering && web.textureCompressionEtc2);
+        CHECK(web.timerQuery && web.textureCompressionS3tc && !web.compute);
+        // WebGL never reports ES 3.1 features even if a browser claimed a higher version
+        CHECK(!featuresFor(Api{ApiFamily::WebGL, {3, 2}}, {}).compute);
+
+        const Features es30 = featuresFor(Api{ApiFamily::GLES, {3, 0}}, {});
+        CHECK(!es30.compute && !es30.floatRenderTargets && es30.bufferMapping && es30.textureCompressionEtc2);
+        const Features es32 = featuresFor(Api{ApiFamily::GLES, {3, 2}}, {});
+        CHECK(es32.compute && es32.shaderStorage && es32.floatRenderTargets && es32.drawIndirect && es32.baseVertex);
+        CHECK(!es32.textureReadback && !es32.polygonMode);
+
+        // desktop goes through the unchanged desktop rules (+ the new W2 flags)
+        const Features gl33 = featuresFor(Api{ApiFamily::DesktopGL, {3, 3}}, {});
+        CHECK(gl33.floatRenderTargets && !gl33.compute && gl33.textureReadback && gl33.polygonMode);
+        CHECK(gl33.bufferMapping && gl33.baseVertex && !gl33.drawIndirect);
+        CHECK(featuresFor(Api{ApiFamily::DesktopGL, {4, 6}}, {}).drawIndirect);
+        CHECK(std::string(apiFamilyName(ApiFamily::WebGL)) == "WebGL");
+
+        DeviceInfo w;
+        w.api = Api{ApiFamily::WebGL, {3, 0}};
+        w.version = w.api.version;
+        w.features = webBare;
+        const std::string r = w.report();
+        CHECK(r.rfind("WebGL 2 (OpenGL ES 3.0)\n", 0) == 0);
+        CHECK(r.find("Fallbacks: compute, SSBO, float RT, texture readback") != std::string::npos);
+    }
 }

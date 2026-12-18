@@ -67,11 +67,26 @@ struct Features {
     bool textureCompressionBc = false; ///< BC6H/BC7: GL >= 4.2 or GL_ARB_texture_compression_bptc
     bool textureCompressionEtc2 = false; ///< GL >= 4.3 or GL_ARB_ES3_compatibility
     bool textureCompressionAstc = false; ///< GL_KHR_texture_compression_astc_ldr / _hdr
+    // W2: desktop GL calls without a WebGL 2 equivalent; renderers pick a fallback when false.
+    bool textureReadback = false;      ///< glGetTexImage (desktop only; else read via FBO + glReadPixels)
+    bool bufferMapping = false;        ///< glMapBufferRange: desktop GL >= 3.0, GLES >= 3.0 (never WebGL)
+    bool polygonMode = false;          ///< glPolygonMode line/point fill (desktop only; else draw lines)
+    bool drawIndirect = false;         ///< glDraw*Indirect: GL >= 4.0, GLES >= 3.1 (never WebGL)
+    bool baseVertex = false;           ///< glDrawElementsBaseVertex: GL >= 3.2, GLES >= 3.2
 };
 
 /// @brief PI-2: derives the version/extension based flags of Features (everything except
 /// coreProfile and dsa, which need a live context). Pure function, unit-tested without GL.
 Features featuresFor(Version version, const std::vector<std::string>& extensions);
+
+/// @brief W2: the same for any API family. Desktop gives featuresFor(version, extensions);
+/// GLES and WebGL use the ES rules: no compute/SSBO on WebGL or GLES 3.0, float colour targets
+/// only with GL_EXT_color_buffer_float (GLES < 3.2, WebGL 2), ETC2 core on GLES but an extension
+/// on WebGL. WebGL extension names carry Emscripten's "GL_" prefix (GL_EXT_color_buffer_float).
+Features featuresFor(Api api, const std::vector<std::string>& extensions);
+
+/// @brief W2: "OpenGL", "OpenGL ES" or "WebGL".
+const char* apiFamilyName(ApiFamily family);
 
 /// @brief Everything queryable about the current context / GPU. Value type.
 struct DeviceInfo {
@@ -79,7 +94,8 @@ struct DeviceInfo {
     std::string renderer;      ///< GL_RENDERER
     std::string versionString; ///< GL_VERSION, raw
     std::string glslVersion;   ///< GL_SHADING_LANGUAGE_VERSION
-    Version version{};         ///< parsed GL version
+    Version version{};         ///< parsed GL version (for GLES/WebGL: the ES version, see api)
+    Api api{};                 ///< W2: API family + version
     std::vector<std::string> extensions; ///< full extension list
     Limits limits;
     Features features;

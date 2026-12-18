@@ -5,9 +5,14 @@ option(FUHGL_BUILD_EXAMPLES "Build FuhGLCore examples" ON)
 option(FUHGL_BUILD_TESTS "Build FuhGLCore tests" ON)
 
 if(EMSCRIPTEN)
-    # W1a: experimental platform slice, intentionally not the full SDK yet.
-    # The desktop GL loader and renderer are ported in W2.
-    add_library(fuhglwebplatform STATIC src/platform/window_web.cpp src/platform/web_frame_loop.cpp src/platform/web_input.cpp src/platform/web_host.cpp src/platform/app_web.cpp)
+    # W1: experimental platform slice. W2a adds the GL loader and the GL wrapper
+    # module (WebGL 2 through Emscripten); the render module follows in later W2 slices.
+    add_library(fuhglwebplatform STATIC
+        src/platform/window_web.cpp src/platform/web_frame_loop.cpp src/platform/web_input.cpp
+        src/platform/web_host.cpp src/platform/app_web.cpp
+        src/gl/loader.cpp src/gl/error.cpp src/gl/info.cpp src/gl/shader.cpp src/gl/glsl_variants.cpp
+        src/gl/program.cpp src/gl/buffer.cpp src/gl/vao.cpp src/gl/texture.cpp src/gl/renderbuffer.cpp
+        src/gl/framebuffer.cpp src/gl/state.cpp src/gl/sampler.cpp src/gl/sync.cpp)
     add_library(FuhGLCore::web_platform ALIAS fuhglwebplatform)
     target_include_directories(fuhglwebplatform PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
     target_compile_features(fuhglwebplatform PUBLIC cxx_std_17)
@@ -17,6 +22,7 @@ if(EMSCRIPTEN)
         add_subdirectory(examples/web_input)
         add_subdirectory(examples/web_host)
         add_subdirectory(examples/web_app)
+        add_subdirectory(examples/web_gl)
     endif()
     return()
 endif()

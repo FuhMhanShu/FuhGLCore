@@ -9,6 +9,23 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- W2a GL module in the browser (experimental web target): the Emscripten window fills the GL loader
+  (`emscripten_webgl_get_proc_address`), the web library now contains the GL wrappers. New
+  `gl::ApiFamily`/`gl::Api`, `gl::parseApi()`, `gl::api()`, `featuresFor(Api, ...)`,
+  `apiFamilyName()`, `DeviceInfo::api`, Features `textureReadback`, `bufferMapping`, `polygonMode`,
+  `drawIndirect`, `baseVertex`; `GlslTarget::Glsl300Es` (`FUHGL_GLSL_TARGET=300es`) chosen
+  automatically for WebGL 2 / GLES 3.0. Example `examples/web_gl`, browser test `tests/web/gl-smoke.mjs`,
+  CI runs the whole GL suite with `300es`.
+
+### Fixed
+
+- `GL_MAX_ELEMENTS_VERTICES` / `GL_MAX_ELEMENTS_INDICES` had wrong enum values (0x8D6A/0x8D6B instead of
+  0x80E8/0x80E9); `DeviceInfo::limits.maxElements*` now report the real limits.
+- `Framebuffer::attachTexture()` silently did nothing without `glFramebufferTexture` (WebGL 2, GLES 3.0,
+  GL 3.1); 2D textures now fall back to `glFramebufferTexture2D`.
+- `queryDeviceInfo()` no longer queries desktop-only enums (profile mask, compute/SSBO limits) on
+  GLES/WebGL contexts.
+
 - F57 render scene builder (`render/scene_builder.hpp`): fluent `render::SceneBuilder` API for declarative `SceneView` setup (camera, size, lights, items, fog, sun, shadows, environment, jitter, LOD); header-only, pure value type, backward compatible with manual `SceneView` filling. Feature macro `FUHGL_SCENE_BUILDER_F57`. Test: `test_scene_builder.cpp`.
 - F56 GLES context path (EGL backend): `WindowHints::api` (`GlApi::DesktopGL` default, `GlApi::Gles` for `EGL_OPENGL_ES_API`); context version via `EGL_CONTEXT_CLIENT_VERSION`, no profile mask on GLES. Feature macro `FUHGL_WINDOW_GLES_F56`. `profileFor(kind, GlApi::Gles)` in F54 produces a GLES Pi profile.
 - F55 framework entry point `fuhgl::App` (`app.hpp`, `src/app.cpp`): encapsulates window creation, event loop, delta-time, and swapBuffers into one `run()` call with `onUpdate`/`onRender` callbacks; auto-detects the platform (F54) and picks matching `WindowHints`; optional fixed delta time and FPS cap. Backward compatible — existing direct `Window` code is unaffected. Feature macro `FUHGL_APP_F55`. Example `examples/app_demo`, test `test_app.cpp`.

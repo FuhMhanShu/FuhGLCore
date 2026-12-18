@@ -10,8 +10,8 @@ callback registrations inside callbacks. Callbacks must return normally.
 
 The new optional `onInit`, `onShutdown`, `requestStop` and `running` methods
 are shared with desktop builds. `PlatformKind::Web` describes WebGL 2
-(GLES 3.0-equivalent), not desktop OpenGL. The browser does not query the
-desktop GL loader. Explicit native profiles are now honored unless explicit
+(GLES 3.0-equivalent), not desktop OpenGL. Since W2a the browser window also
+fills the shared GL loader ([W2a](web-w2a-gl.md)). Explicit native profiles are now honored unless explicit
 window hints override them; the web profile always describes the real WebGL
 context (only the MSAA hint affects W1 browser context creation).
 

@@ -95,7 +95,7 @@ void runGlslVariantTests() {
     }
 
     // sources with another #version (compute 430) are never touched, whatever the target
-    for (GlslTarget t : {GlslTarget::Glsl140, GlslTarget::Glsl310Es}) {
+    for (GlslTarget t : {GlslTarget::Glsl140, GlslTarget::Glsl310Es, GlslTarget::Glsl300Es}) {
         CHECK(makeGlslVariant(kCompute, t).source == kCompute);
         CHECK(makeGlslVariant("#version 400 core\nvoid main(){}\n", t).source == "#version 400 core\nvoid main(){}\n");
     }
@@ -115,7 +115,26 @@ void runGlslVariantTests() {
         CHECK(!contains(d.source, "highp sampler2DArrayShadow; #define"));
     }
 
+    // W2: 3.00 es (WebGL 2 / GLES 3.0): same rules as 3.10 es, only the version line differs
+    {
+        const GlslVariant v = makeGlslVariant(kFrag, GlslTarget::Glsl300Es);
+        CHECK(v.source.rfind("#version 300 es\nprecision highp float;", 0) == 0);
+        CHECK(contains(v.source, "precision highp sampler2DArrayShadow;"));
+        CHECK(contains(v.source, "layout(location = 0) out vec4 oColor;"));
+        CHECK(v.attributes.empty() && v.fragOutputs.empty());
+        CHECK(lines(v.source) == lines(kFrag));
+        const GlslVariant es31 = makeGlslVariant(kFrag, GlslTarget::Glsl310Es);
+        CHECK(v.source.substr(15) == es31.source.substr(15)); // identical after "#version 3x0 es"
+    }
+
     // target selection
+    CHECK(glslTargetFor(Api{ApiFamily::WebGL, {3, 0}}) == GlslTarget::Glsl300Es);
+    CHECK(glslTargetFor(Api{ApiFamily::GLES, {3, 0}}) == GlslTarget::Glsl300Es);
+    CHECK(glslTargetFor(Api{ApiFamily::GLES, {3, 1}}) == GlslTarget::Glsl310Es);
+    CHECK(glslTargetFor(Api{ApiFamily::GLES, {3, 2}}) == GlslTarget::Glsl310Es);
+    CHECK(glslTargetFor(Api{ApiFamily::DesktopGL, {3, 0}}) == GlslTarget::Glsl140); // not confused with ES 3.0
+    CHECK(glslTargetFor(Api{ApiFamily::DesktopGL, {4, 6}}) == GlslTarget::Glsl330);
+    CHECK(std::string(glslTargetName(GlslTarget::Glsl300Es)) == "300es");
     CHECK(glslTargetFor(Version{3, 1}) == GlslTarget::Glsl140);
     CHECK(glslTargetFor(Version{3, 2}) == GlslTarget::Glsl140);
     CHECK(glslTargetFor(Version{3, 3}) == GlslTarget::Glsl330);

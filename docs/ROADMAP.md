@@ -25,6 +25,13 @@ loss and W0/W1 regressions; tutorials include the actual Chromium screenshot.
 W1 implementation is complete on the experimental target once native CI passes;
 real hardware and broader browser acceptance remain separate.
 The common loader/render portability remains W2.
+W2a implementation: [GL module in the browser](en/tutorials/web-w2a-gl.md)
+([Deutsch](de/tutorials/web-w2a-gl.md)). Loader via Emscripten, API family detection
+(`gl::api()`: desktop GL / GLES / WebGL), capability rules per family with documented
+fallbacks, GLSL ES 3.00 variant (`300es`, also forced over the whole native GL suite in CI),
+and a browser-lit instanced scene with pixel checks and a float-render-target probe
+(`examples/web_gl`, `tests/web/gl-smoke.mjs`). Open in W2: render module (forward lighting,
+shadows) on WebGL, measured cost of indirect GL calls, shadow and readback fallbacks in the renderers.
 
 ## Priority and dependencies
 

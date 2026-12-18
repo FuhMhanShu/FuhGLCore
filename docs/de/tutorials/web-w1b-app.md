@@ -14,7 +14,8 @@ sind auch nativ verfügbar. Das Profil `PlatformKind::Web` beschreibt WebGL 2
 (GLES 3.0-äquivalent), nicht Desktop-OpenGL. Explizite native Plattformprofile
 werden berücksichtigt, außer wenn explizite Fensterhints gesetzt sind.
 Im Browser ist das Profil immer WebGL 2; nur der MSAA-Hinweis beeinflusst
-die W1-Kontexterstellung. Der gemeinsame GL-Loader folgt in W2.
+die W1-Kontexterstellung. Seit W2a füllt auch das Browser-Fenster den gemeinsamen
+GL-Loader ([W2a](web-w2a-gl.md)).
 
 Das vollständige C++-Beispiel steht im [englischen Tutorial](../../en/tutorials/web-w1b-app.md).
 Der Host benötigt einen fokussierbaren Canvas (`#canvas`), für den optionalen

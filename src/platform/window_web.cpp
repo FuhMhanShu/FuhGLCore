@@ -1,7 +1,9 @@
 // W1a: actual fuhgl::Window browser backend, built in the experimental
-// WebAssembly platform target. W2 will connect the desktop GL loader and
-// render wrappers. Until then consumers use supported GLES3 calls directly.
+// WebAssembly platform target. W2a: like the native windows it fills the
+// fuhgl::gl function table once the context is current, so the GL wrappers
+// (Shader, Program, Buffer, Texture, Framebuffer, ...) work in the browser.
 #include <fuhgl/window.hpp>
+#include <fuhgl/gl/loader.hpp>
 #include "web_window_detail.hpp"
 #include <GLES3/gl3.h>
 #include <emscripten.h>
@@ -208,7 +210,8 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
     attributes.preserveDrawingBuffer = false; // normal browser compositing
     self.context = emscripten_webgl_create_context(kCanvas, &attributes);
     if (self.context <= 0 ||
-        emscripten_webgl_make_context_current(self.context) != EMSCRIPTEN_RESULT_SUCCESS) {
+        emscripten_webgl_make_context_current(self.context) != EMSCRIPTEN_RESULT_SUCCESS ||
+        !fuhgl::gl::init()) {
         self.release();
         return false;
     }
