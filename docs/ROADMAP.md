@@ -43,8 +43,13 @@ W2c implementation: [deferred renderer in the browser](en/tutorials/web-w2c-defe
 and `gl_smoke_csm` (near/far cascades) in Chromium; any WebGL console error fails the test.
 Fixed on the way: G-buffer draws formed a framebuffer/texture feedback loop that WebGL rejects, and
 point-light cube shadows never darkened anything (non-linear depth compared with a linear distance).
-Open in W2: IBL environment and TAA/DoF/volumetric fog checks in the browser, measured cost of
-indirect GL calls; then W3 (browser SDK target).
+W2d implementation: [IBL, TAA, DoF and volumetric fog in the browser](en/tutorials/web-w2d-effects.md)
+([Deutsch](de/tutorials/web-w2d-effects.md)). `examples/web_effects` runs the checks of `gl_smoke_pbr`,
+`gl_smoke_taa`, `gl_smoke_dof` and `gl_smoke_volfog` in Chromium with native values. The IBL bake reads
+its source cubemap through a framebuffer on GLES/WebGL (`Texture` remembers its level-0 shape), the
+forward pipeline releases texture units after binding its target (feedback loop). Indirect GL calls
+through the loader table cost the same as direct calls (38 vs 37 ns in Chromium): no change needed.
+W2 is complete; next is W3 (browser SDK target).
 
 ## Priority and dependencies
 

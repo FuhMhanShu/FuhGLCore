@@ -233,7 +233,7 @@ set_tests_properties(
     gl_smoke_shadows gl_smoke_forward gl_smoke_deferred_fx gl_smoke_dsa gl_smoke_text
     gl_smoke_wireframe gl_smoke_p3 gl_smoke_reflection gl_smoke_instancing gl_smoke_pbr gl_smoke_csm gl_smoke_graph gl_smoke_taa gl_smoke_ssr
     gl_smoke_culling gl_smoke_bindless gl_smoke_dof gl_smoke_volfog gl_smoke_terrain gl_smoke_effects gl_smoke_lod
-    gl_smoke_forward_fx gl_smoke_context_fallback gl_smoke_glsl_variants
+    gl_smoke_forward_fx gl_smoke_context_fallback gl_smoke_glsl_variants gl_smoke_shadow_kit gl_smoke_deferred_kit
     PROPERTIES LABELS "gl_context" SKIP_RETURN_CODE 77)
 
 # F51 mesh upload smoke test: precomputed bounding sphere + sliced beginMeshData/continueMeshData

@@ -104,6 +104,13 @@ public:
 
     gl::GLuint id() const;
     Target target() const;
+    /// @brief Level-0 width/height/depth and internal format as last specified through this
+    /// wrapper (setImage*, texStorage*, copy/compressed images); 0 if never specified. Lets code
+    /// that runs on GLES/WebGL (no glGetTexLevelParameteriv) know a texture's shape.
+    gl::GLsizei width() const;
+    gl::GLsizei height() const;
+    gl::GLsizei depth() const;
+    gl::GLint internalFormat() const;
     explicit operator bool() const { return id() != 0; }
 
 private:

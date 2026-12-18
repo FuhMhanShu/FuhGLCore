@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FuhGLCore – WebGL 2 effects (IBL, TAA, DoF, volumetric fog)</title>
+<style>
+*{box-sizing:border-box}body{margin:28px auto;max-width:860px;padding:0 20px;background:#101923;color:#e8f0f5;font:16px system-ui,sans-serif}
+h1{font-size:clamp(24px,4vw,36px);margin:0 0 8px}p{line-height:1.45;margin:10px 0}
+canvas{display:block;width:100%;height:min(45vw,320px);min-height:180px;outline:1px solid #536c80;outline-offset:3px;margin:18px 0}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+section{padding:12px;border:1px solid #35485a;border-radius:8px}section strong{display:block;margin-bottom:5px}
+output{color:#b6d6e0;overflow-wrap:anywhere}
+</style></head>
+<body>
+<h1>FuhGLCore – WebGL 2 effects</h1>
+<p id="status" role="status">Loading WebAssembly…</p>
+<canvas id="canvas" tabindex="0" width="640" height="360" aria-label="Deferred PBR scene with IBL, TAA, depth of field and volumetric fog"></canvas>
+<div class="metrics">
+<section><strong>PBR · IBL</strong><output id="pbr">Waiting…</output></section>
+<section><strong>TAA</strong><output id="taa">Waiting…</output></section>
+<section><strong>Depth of field</strong><output id="dof">Waiting…</output></section>
+<section><strong>Volumetric fog</strong><output id="fog">Waiting…</output></section>
+<section><strong>Indirect GL calls</strong><output id="calls">Waiting…</output></section>
+</div>
+<p>The first frame runs the checks of the native <code>gl_smoke_pbr</code>, <code>gl_smoke_taa</code>,
+<code>gl_smoke_dof</code> and <code>gl_smoke_volfog</code> tests, then shows a deferred PBR scene with IBL, TAA and fog.</p>
+<script>
+var Module={canvas:document.getElementById('canvas'),onAbort:function(reason){
+  if(document.documentElement.dataset.result==='loading'){document.documentElement.dataset.result='failed';document.getElementById('status').textContent='WASM initialization failed: '+reason;}
+}};
+new MutationObserver(function(){
+  var d=document.documentElement.dataset;
+  if(d.pbrDielectric)document.getElementById('pbr').textContent='diel '+d.pbrDielectric+' · metal '+d.pbrMetal+' · IBL '+d.pbrDielectricEnv;
+  if(d.taaRaw)document.getElementById('taa').textContent='raw Δ '+d.taaRaw+' · acc Δ '+d.taaAcc;
+  if(d.dofFarOff)document.getElementById('dof').textContent='far '+d.dofFarOff+' → '+d.dofFarOn;
+  if(d.fogFar)document.getElementById('fog').textContent='far Δ '+d.fogFar+' · shaft '+d.fogShaftOff+' → '+d.fogShaftOn;
+  if(d.callNs)document.getElementById('calls').textContent=d.callNs+' ns/call · direct '+d.directNs+' ns';
+}).observe(document.documentElement,{attributes:true});
+</script>
+{{{ SCRIPT }}}
+</body></html>

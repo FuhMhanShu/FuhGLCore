@@ -25,8 +25,20 @@ All notable changes to FuhGLCore are documented here. The format follows
   `tests/web/deferred-smoke.mjs` (checks of `gl_smoke_deferred_fx` and `gl_smoke_csm`, fails on any
   WebGL console error). Shadow kit: `kSkCubeDepthVert`, `kSkCubeDepthFrag`, `kSkCubeMomentsFrag`,
   `ShadowTarget::setCubeDepthParams()`.
+- W2d IBL, TAA, depth of field and volumetric fog in the browser: example `examples/web_effects` and
+  browser test `tests/web/effects-smoke.mjs` (checks of `gl_smoke_pbr`, `gl_smoke_taa`, `gl_smoke_dof`,
+  `gl_smoke_volfog`, plus a measurement of indirect vs. direct GL calls). `Texture::width()`, `height()`,
+  `depth()`, `internalFormat()` report the level-0 shape given through the wrapper.
 
 ### Fixed
+
+- `Environment::createFromCubemap()` failed on GLES/WebGL: the source size came from
+  `glGetTexLevelParameteriv` and the faces from `glGetTexImage`. It now uses the shape recorded by
+  `Texture` and reads the faces through a framebuffer.
+- `ForwardPipeline` with its own target releases the 2D texture units first: a target texture still
+  bound to unit 0 formed a feedback loop, and WebGL dropped every draw.
+- `gl_smoke_shadow_kit` and `gl_smoke_deferred_kit` carry the `gl_context` label (they never ran in
+  CI and failed instead of skipping without a GL context).
 
 - `GL_MAX_ELEMENTS_VERTICES` / `GL_MAX_ELEMENTS_INDICES` had wrong enum values (0x8D6A/0x8D6B instead of
   0x80E8/0x80E9); `DeviceInfo::limits.maxElements*` now report the real limits.

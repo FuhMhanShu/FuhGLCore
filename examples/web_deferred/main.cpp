@@ -40,6 +40,7 @@ struct State {
 
 std::unique_ptr<App> app;
 std::unique_ptr<State> state;
+bool initRan = false; // onInit reported its own result (state is gone after shutdown)
 
 void status(const char* result, const std::string& message) {
     EM_ASM({
@@ -273,6 +274,7 @@ int main() {
     app = std::make_unique<App>();
     app->setTitle("FuhGLCore – WebGL 2 deferred renderer").setSize(640, 360)
         .onInit([](Window& w) {
+            initRan = true;
             const bool ok = init(w);
             if (!ok && state && !state->failure.empty()) status("failed", state->failure);
             return ok;
@@ -280,6 +282,6 @@ int main() {
         .onRender(renderFrame)
         .onShutdown(shutdown);
     const int result = app->run();
-    if (result != 0 && !state) status("unsupported", "WebGL 2 or browser canvas unavailable.");
+    if (result != 0 && !initRan) status("unsupported", "WebGL 2 or browser canvas unavailable.");
     return result;
 }

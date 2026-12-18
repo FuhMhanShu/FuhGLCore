@@ -1,0 +1,5 @@
+add_executable(web_effects main.cpp direct_calls.cpp)
+target_link_libraries(web_effects PRIVATE FuhGLCore::web_platform)
+set_target_properties(web_effects PROPERTIES SUFFIX ".html" CXX_EXTENSIONS OFF)
+target_link_options(web_effects PRIVATE "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/shell.html")
+set_property(TARGET web_effects APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shell.html")

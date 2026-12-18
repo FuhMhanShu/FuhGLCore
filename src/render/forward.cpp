@@ -133,6 +133,7 @@ void ForwardPipeline::render(const SceneView& scene) {
 
     if (target_ && target_->id()) {
         target_->bind(Framebuffer::Target::Draw);
+        detail::releaseTextureUnits2D(); // W2: the target's own texture may still be bound (feedback loop)
     }
     gl::viewport(0, 0, scene.width, scene.height);
     gl::clearColor(scene.clearColor.x, scene.clearColor.y, scene.clearColor.z, 1.f);
