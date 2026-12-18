@@ -6,13 +6,21 @@ option(FUHGL_BUILD_TESTS "Build FuhGLCore tests" ON)
 
 if(EMSCRIPTEN)
     # W1: experimental platform slice. W2a adds the GL loader and the GL wrapper
-    # module (WebGL 2 through Emscripten); the render module follows in later W2 slices.
+    # module (WebGL 2 through Emscripten), W2b the render module.
     add_library(fuhglwebplatform STATIC
         src/platform/window_web.cpp src/platform/web_frame_loop.cpp src/platform/web_input.cpp
         src/platform/web_host.cpp src/platform/app_web.cpp
         src/gl/loader.cpp src/gl/error.cpp src/gl/info.cpp src/gl/shader.cpp src/gl/glsl_variants.cpp
         src/gl/program.cpp src/gl/buffer.cpp src/gl/vao.cpp src/gl/texture.cpp src/gl/renderbuffer.cpp
-        src/gl/framebuffer.cpp src/gl/state.cpp src/gl/sampler.cpp src/gl/sync.cpp)
+        src/gl/framebuffer.cpp src/gl/state.cpp src/gl/sampler.cpp src/gl/sync.cpp
+        # W2b: render module (forward/deferred renderers, lights, shadows, post chain, meshes, text)
+        src/skybox.cpp
+        src/render/mesh.cpp src/render/culling.cpp src/render/material.cpp src/render/environment.cpp
+        src/render/graph.cpp src/render/light.cpp src/render/shadow.cpp src/render/shadow_kit.cpp
+        src/render/forward_renderer.cpp src/render/deferred_renderer.cpp src/render/forward.cpp
+        src/render/deferred.cpp src/render/procedural.cpp src/render/terrain.cpp src/render/lod.cpp
+        src/render/simplify.cpp src/render/post_chain.cpp src/render/solid.cpp src/render/text.cpp
+        src/render/wireframe.cpp)
     add_library(FuhGLCore::web_platform ALIAS fuhglwebplatform)
     target_include_directories(fuhglwebplatform PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
     target_compile_features(fuhglwebplatform PUBLIC cxx_std_17)
@@ -23,6 +31,7 @@ if(EMSCRIPTEN)
         add_subdirectory(examples/web_host)
         add_subdirectory(examples/web_app)
         add_subdirectory(examples/web_gl)
+        add_subdirectory(examples/web_forward)
     endif()
     return()
 endif()

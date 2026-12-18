@@ -119,15 +119,17 @@ PostChain& PostChain::operator=(PostChain&&) noexcept = default;
 void PostChain::captureCaps() {
     if (!gl::isInitialized()) return;
     const gl::DeviceInfo di = gl::queryDeviceInfo();
-    glMajor_ = di.version.major;
-    glMinor_ = di.version.minor;
-    hasBindless_ = di.hasExtension("GL_ARB_bindless_texture");
-    hasCompute_ = di.features.compute;
+    const EffectCaps caps = effectCaps(di); // W2: API-family aware (WebGL 2 / GLES)
+    glMajor_ = caps.glMajor;
+    glMinor_ = caps.glMinor;
+    hasBindless_ = caps.bindless;
+    hasCompute_ = caps.compute;
+    hasFloatTargets_ = caps.floatTargets;
 }
 
 bool PostChain::effectSupported(Effect e) const {
     if (glMajor_ == 0 && gl::isInitialized()) const_cast<PostChain*>(this)->captureCaps();
-    return render::effectSupported(e, glMajor_, glMinor_, hasBindless_, hasCompute_);
+    return render::effectSupported(e, glMajor_, glMinor_, hasBindless_, hasCompute_, hasFloatTargets_);
 }
 
 void PostChain::gate(Effect e, bool& flag) {

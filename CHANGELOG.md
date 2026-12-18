@@ -16,6 +16,11 @@ All notable changes to FuhGLCore are documented here. The format follows
   `drawIndirect`, `baseVertex`; `GlslTarget::Glsl300Es` (`FUHGL_GLSL_TARGET=300es`) chosen
   automatically for WebGL 2 / GLES 3.0. Example `examples/web_gl`, browser test `tests/web/gl-smoke.mjs`,
   CI runs the whole GL suite with `300es`.
+- W2b render module in the browser: the web library builds the render module. `render::EffectCaps`,
+  `effectCaps(DeviceInfo)`, `effectNeedsFloatTargets()` and a `hasFloatTargets` argument for
+  `effectSupported()`; renderers and the post chain gate effects with them (WebGL 2 / GLES 3.0 count as
+  GL 3.3, HDR effects need float colour targets, GPU culling stays off on ES).
+  `render::shadowTextureFilter()`. Example `examples/web_forward`, browser test `tests/web/forward-smoke.mjs`.
 
 ### Fixed
 
@@ -23,6 +28,10 @@ All notable changes to FuhGLCore are documented here. The format follows
   0x80E8/0x80E9); `DeviceInfo::limits.maxElements*` now report the real limits.
 - `Framebuffer::attachTexture()` silently did nothing without `glFramebufferTexture` (WebGL 2, GLES 3.0,
   GL 3.1); 2D textures now fall back to `glFramebufferTexture2D`.
+- Shadow maps on GLES / WebGL: depth textures (and RGBA32F moments without
+  `OES_texture_float_linear`) used a LINEAR filter, which is incomplete there — every sample read 0 and
+  the whole scene was in shadow. They now use NEAREST on ES (the shaders filter with PCF).
+  `gl_smoke_forward` additionally checks that the shadow is a blob, not the whole floor.
 - `queryDeviceInfo()` no longer queries desktop-only enums (profile mask, compute/SSBO limits) on
   GLES/WebGL contexts.
 

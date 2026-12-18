@@ -259,10 +259,12 @@ bool DeferredRenderer::create(int width, int height, int msaaSamples) {
     // F39: capture capabilities once — used to gate effects (graceful degradation)
     {
         const gl::DeviceInfo di = gl::queryDeviceInfo();
-        glMajor_ = di.version.major;
-        glMinor_ = di.version.minor;
-        hasBindless_ = di.hasExtension("GL_ARB_bindless_texture");
-        hasCompute_ = di.features.compute;
+        const EffectCaps caps = effectCaps(di); // W2: API-family aware (WebGL 2 / GLES)
+        glMajor_ = caps.glMajor;
+        glMinor_ = caps.glMinor;
+        hasBindless_ = caps.bindless;
+        hasCompute_ = caps.compute;
+        hasFloatTargets_ = caps.floatTargets;
     }
     if (!createPost(width, height)) return false;
     syncShadowTargets(); // F46: create the shadow targets matching the current filter/size

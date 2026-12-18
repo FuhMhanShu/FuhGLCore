@@ -41,4 +41,37 @@ void runEffectsTests() {
     CHECK(effectSupported(Effect::PointShadows, 3, 3, false, false));
     CHECK(effectSupported(Effect::ContactShadows, 4, 0, false, false));
     CHECK(render::kEffectCount == 16);
+
+    // W2: effect gating by API family
+    {
+        using namespace fuhgl::render;
+        fuhgl::gl::DeviceInfo web;
+        web.api = {fuhgl::gl::ApiFamily::WebGL, {3, 0}};
+        web.version = web.api.version;
+        web.features = fuhgl::gl::featuresFor(web.api, {});
+        const EffectCaps bare = effectCaps(web);
+        CHECK(bare.glMajor == 3 && bare.glMinor == 3 && !bare.compute && !bare.floatTargets);
+        CHECK(effectSupported(Effect::Shadows, web));        // depth only
+        CHECK(effectSupported(Effect::CsmShadows, web));
+        CHECK(!effectSupported(Effect::Bloom, web));         // HDR target needs EXT_color_buffer_float
+        CHECK(!effectSupported(Effect::Ibl, web));
+        CHECK(!effectSupported(Effect::GpuCulling, web));    // GLSL 430 compute
+        web.features = fuhgl::gl::featuresFor(web.api, {"GL_EXT_color_buffer_float"});
+        CHECK(effectSupported(Effect::Bloom, web) && effectSupported(Effect::Taa, web));
+
+        fuhgl::gl::DeviceInfo es32;
+        es32.api = {fuhgl::gl::ApiFamily::GLES, {3, 2}};
+        es32.features = fuhgl::gl::featuresFor(es32.api, {});
+        CHECK(es32.features.compute && !effectSupported(Effect::GpuCulling, es32));
+
+        fuhgl::gl::DeviceInfo gl31; // desktop rules unchanged
+        gl31.api = {fuhgl::gl::ApiFamily::DesktopGL, {3, 1}};
+        gl31.version = {3, 1};
+        gl31.features = fuhgl::gl::featuresFor(gl31.version, {});
+        CHECK(!effectSupported(Effect::Shadows, gl31));
+        CHECK(effectCaps(gl31).floatTargets);
+        CHECK(effectNeedsFloatTargets(Effect::Ssao) && !effectNeedsFloatTargets(Effect::PointShadows));
+        CHECK(!effectSupported(Effect::Bloom, 4, 6, false, true, false));
+        CHECK(effectSupported(Effect::Bloom, 4, 6, false, true));
+    }
 }

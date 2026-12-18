@@ -30,8 +30,15 @@ W2a implementation: [GL module in the browser](en/tutorials/web-w2a-gl.md)
 (`gl::api()`: desktop GL / GLES / WebGL), capability rules per family with documented
 fallbacks, GLSL ES 3.00 variant (`300es`, also forced over the whole native GL suite in CI),
 and a browser-lit instanced scene with pixel checks and a float-render-target probe
-(`examples/web_gl`, `tests/web/gl-smoke.mjs`). Open in W2: render module (forward lighting,
-shadows) on WebGL, measured cost of indirect GL calls, shadow and readback fallbacks in the renderers.
+(`examples/web_gl`, `tests/web/gl-smoke.mjs`).
+W2b implementation: [render module in the browser](en/tutorials/web-w2b-forward.md)
+([Deutsch](de/tutorials/web-w2b-forward.md)). The web library contains the render module;
+effect gating is API-family aware (WebGL 2 / GLES 3.0 count as GL 3.3 for shader effects, HDR
+effects need float colour targets, GPU culling stays off on ES); shadow textures use NEAREST on
+GLES/WebGL. `examples/web_forward` runs the checks of `gl_smoke_forward` (lit floor, shadow blob, fog)
+through ForwardRenderer in Chromium (`tests/web/forward-smoke.mjs`).
+Open in W2: deferred renderer and post chain on WebGL (float G-buffer, IBL), measured cost of
+indirect GL calls, browser checks for CSM / point shadows.
 
 ## Priority and dependencies
 

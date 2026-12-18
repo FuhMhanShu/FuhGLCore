@@ -25,6 +25,7 @@
 #include "scene.hpp"
 
 #include "../gl/framebuffer.hpp"
+#include "../gl/loader.hpp"
 #include "../gl/texture.hpp"
 
 #include <array>
@@ -109,6 +110,15 @@ std::array<math::Mat4, 6> pointLightFaceVPs(const math::Vec3& pos, float zNear, 
 /// Removes the sub-texel swimming of shadow edges when the camera moves (CSM
 /// stabilization). Works for ortho and perspective light projections.
 math::Mat4 snapLightVPToTexels(const math::Mat4& lightVP, int mapSize, const math::Vec3& referenceWorldPos);
+
+/// @brief W2: min/mag filter for a shadow texture of `internalFormat`. Desktop GL: GL_LINEAR.
+/// GLES / WebGL: GL_NEAREST for depth formats (not filterable without compare mode) and for
+/// RGBA32F moments unless `floatLinear` (OES_texture_float_linear); the shaders filter with PCF.
+/// Pure function, unit-tested.
+gl::GLint shadowTextureFilter(gl::GLint internalFormat, gl::Api api, bool floatLinear);
+
+/// @brief Same for the current context (gl::api() + extension list).
+gl::GLint shadowTextureFilter(gl::GLint internalFormat);
 
 /// @brief Cube shadow map for one point light: wraps a `ShadowTarget` of kind Cube
 /// and the 6 face VPs. Usage: `create(size, moments)`, per frame

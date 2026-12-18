@@ -119,6 +119,7 @@ private:
     std::string bloomLast_;
     int glMajor_ = 0, glMinor_ = 0;
     bool hasBindless_ = false, hasCompute_ = false;
+    bool hasFloatTargets_ = true; ///< W2: false on WebGL 2 / GLES 3.0 without EXT_color_buffer_float
     unsigned warnedMask_ = 0;
 };
 

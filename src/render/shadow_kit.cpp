@@ -47,6 +47,26 @@ void drawSceneDepth(const SceneView& scene, Program& p, const math::Mat4& vp) {
     }
 }
 
+} // namespace
+
+gl::GLint shadowTextureFilter(gl::GLint internalFormat, gl::Api api, bool floatLinear) {
+    if (!api.es()) return gl::GL_LINEAR;
+    const bool depth = internalFormat == gl::GL_DEPTH_COMPONENT24 || internalFormat == gl::GL_DEPTH_COMPONENT32F ||
+                       internalFormat == gl::GL_DEPTH_COMPONENT16 || internalFormat == gl::GL_DEPTH24_STENCIL8 ||
+                       internalFormat == gl::GL_DEPTH32F_STENCIL8;
+    if (depth) return gl::GL_NEAREST;
+    if (internalFormat == gl::GL_RGBA32F && !floatLinear) return gl::GL_NEAREST;
+    return gl::GL_LINEAR;
+}
+
+gl::GLint shadowTextureFilter(gl::GLint internalFormat) {
+    const gl::Api api = gl::api();
+    return shadowTextureFilter(internalFormat, api,
+                               api.es() && gl::hasExtension("GL_OES_texture_float_linear"));
+}
+
+namespace {
+
 void configureDepthTexture(Texture& tex, Texture::Target target, gl::GLint internalFormat,
                            int size, int layers) {
     tex.create(target);
@@ -55,8 +75,12 @@ void configureDepthTexture(Texture& tex, Texture::Target target, gl::GLint inter
         tex.texStorage3D(1, internalFormat, size, size, layers);
     else // Tex2D and Cube (glTexStorage2D on a cube target allocates all 6 faces)
         tex.texStorage2D(1, internalFormat, size, size);
-    tex.setParameteri(gl::GL_TEXTURE_MIN_FILTER, gl::GL_LINEAR); // HW 2x2 + shader PCF/PCSS/VSM
-    tex.setParameteri(gl::GL_TEXTURE_MAG_FILTER, gl::GL_LINEAR);
+    // HW 2x2 + shader PCF/PCSS/VSM. W2: GLES 3.0 / WebGL 2 cannot filter depth textures without
+    // compare mode, nor RGBA32F without OES_texture_float_linear — a LINEAR filter there makes the
+    // texture incomplete (every sample reads 0, the whole scene ends up in shadow).
+    const gl::GLint filter = shadowTextureFilter(internalFormat);
+    tex.setParameteri(gl::GL_TEXTURE_MIN_FILTER, filter);
+    tex.setParameteri(gl::GL_TEXTURE_MAG_FILTER, filter);
     tex.setParameteri(gl::GL_TEXTURE_WRAP_S, gl::GL_CLAMP_TO_EDGE);
     tex.setParameteri(gl::GL_TEXTURE_WRAP_T, gl::GL_CLAMP_TO_EDGE);
     if (target == Texture::Target::Cube)

@@ -89,7 +89,7 @@ public:
     /// SSAO/SSR need a G-buffer and are deferred-only — never supported here.
     bool effectSupported(Effect e) const {
         if (e == Effect::Ssao || e == Effect::Ssr) return false;
-        return render::effectSupported(e, glMajor_, glMinor_, hasBindless_, hasCompute_);
+        return render::effectSupported(e, glMajor_, glMinor_, hasBindless_, hasCompute_, hasFloatTargets_);
     }
 
     // --- LOD (F41): DrawItem::lod level selection by camera distance ----------------------
@@ -154,6 +154,7 @@ private:
     void gate(Effect e, bool& flag);
     int glMajor_ = 0, glMinor_ = 0;
     bool hasBindless_ = false, hasCompute_ = false;
+    bool hasFloatTargets_ = true; ///< W2: false on WebGL 2 / GLES 3.0 without EXT_color_buffer_float
     unsigned warnedMask_ = 0;
     unsigned requestedMask_ = 0;
     int lastLodLevel_ = -1;                 ///< F41
