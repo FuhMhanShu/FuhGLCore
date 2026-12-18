@@ -12,7 +12,7 @@ try{
   const page=await browser.newPage({viewport:{width:900,height:700},deviceScaleFactor:1});
   const errors=[],warnings=[];
   page.on('pageerror',error=>errors.push(error.message));
-  page.on('console',message=>{if(/disabled|INVALID|incomplete/i.test(message.text()))warnings.push(message.text());});
+  page.on('console',message=>{if(/disabled|INVALID|incomplete|Feedback loop/i.test(message.text()))warnings.push(message.text());});
   await page.goto(url);
   await page.waitForFunction(()=>['passed','failed','unsupported'].includes(document.documentElement.dataset.result));
   const data=await page.locator('html').evaluate(el=>({...el.dataset}));

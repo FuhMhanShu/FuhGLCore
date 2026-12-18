@@ -399,6 +399,16 @@ void DeferredPipeline::renderGBuffer(const SceneView& scene) {
     lightsUbo_.upload(block);
     lightsUbo_.bindBase(0);
 
+    // W2: the lighting/post passes of the previous frame leave G-buffer textures bound to units
+    // 0..15. The G-buffer shaders keep samplers on some of those units even when an item has no
+    // texture; WebGL rejects every draw while a bound texture is also attached to the target
+    // ("feedback loop"), desktop GL only when it is actually sampled. Release the 2D units first.
+    for (int unit = 0; unit < 16; ++unit) {
+        gl::activeTexture(gl::GL_TEXTURE0 + static_cast<gl::GLenum>(unit));
+        f.glBindTexture(gl::GL_TEXTURE_2D, 0);
+    }
+    gl::activeTexture(gl::GL_TEXTURE0);
+
     // --- pass 1: G-buffer ---
     gbuffer_.bind();
     const gl::GLenum drawBufs[5] = {gl::GL_COLOR_ATTACHMENT0, gl::GL_COLOR_ATTACHMENT1, gl::GL_COLOR_ATTACHMENT2,

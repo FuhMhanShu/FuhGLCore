@@ -47,7 +47,7 @@ jobs:
           cmake --build build-web --target web_triangle --parallel 2
           test -s build-web/web_triangle.wasm
           emcmake cmake -S . -B build-web-platform -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-web-platform --target web_window web_input web_host web_app web_gl web_forward --parallel 2
+          cmake --build build-web-platform --target web_window web_input web_host web_app web_gl web_forward web_deferred --parallel 2
           mkdir -p build-web/platform
           cp build-web-platform/examples/web_window/web_window.{html,js,wasm} build-web/platform/
           cp build-web-platform/examples/web_input/web_input.{html,js,wasm} build-web/platform/
@@ -55,6 +55,7 @@ jobs:
           cp build-web-platform/examples/web_app/web_app.{html,js,wasm} build-web/platform/
           cp build-web-platform/examples/web_gl/web_gl.{html,js,wasm} build-web/platform/
           cp build-web-platform/examples/web_forward/web_forward.{html,js,wasm} build-web/platform/
+          cp build-web-platform/examples/web_deferred/web_deferred.{html,js,wasm} build-web/platform/
       - name: Install pinned browser test dependency
         run: |
           npm install --prefix tests/web --ignore-scripts --no-audit --no-fund
@@ -75,6 +76,7 @@ jobs:
           node tests/web/app-smoke.mjs
           node tests/web/gl-smoke.mjs
           node tests/web/forward-smoke.mjs
+          node tests/web/deferred-smoke.mjs
       - name: Upload browser build and real screenshot
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -102,6 +104,9 @@ jobs:
             build-web/platform/web_forward.html
             build-web/platform/web_forward.js
             build-web/platform/web_forward.wasm
+            build-web/platform/web_deferred.html
+            build-web/platform/web_deferred.js
+            build-web/platform/web_deferred.wasm
             build-web/artifacts/*.png
           if-no-files-found: warn
 

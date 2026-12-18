@@ -15,14 +15,15 @@
 namespace fuhgl::render {
 namespace {
 
-bool buildDepthMaterial(Material& mat, bool moments) {
+bool buildDepthMaterial(Material& mat, bool moments, bool cube) {
     if (!mat.create()) return false;
     Shader vs(Shader::Type::Vertex), fs(Shader::Type::Fragment);
-    if (!vs.compile(kSkDepthVert)) {
+    if (!vs.compile(cube ? kSkCubeDepthVert : kSkDepthVert)) {
         std::fprintf(stderr, "shadow_kit: depth VS: %s\n", vs.infoLog().c_str());
         return false;
     }
-    if (!fs.compile(moments ? kSkMomentsFrag : kSkDepthFrag)) {
+    const char* frag = cube ? (moments ? kSkCubeMomentsFrag : kSkCubeDepthFrag) : (moments ? kSkMomentsFrag : kSkDepthFrag);
+    if (!fs.compile(frag)) {
         std::fprintf(stderr, "shadow_kit: depth FS: %s\n", fs.infoLog().c_str());
         return false;
     }
@@ -119,7 +120,10 @@ struct Xorshift {
 
 } // namespace
 
-struct ShadowTarget::Impl {};
+struct ShadowTarget::Impl {
+    math::Vec3 cubeLightPos{0.f, 0.f, 0.f}; // W2c: linear cube depth parameters
+    float cubeFar = 100.f;
+};
 
 ShadowTarget::ShadowTarget() : impl_(std::make_unique<Impl>()) {}
 ShadowTarget::~ShadowTarget() = default;
@@ -154,8 +158,9 @@ bool ShadowTarget::create(ShadowTargetKind kind, int size, int layers, bool mome
     }
     Framebuffer::unbind();
 
-    if (!buildDepthMaterial(depthMaterial_, false)) return false;
-    if (moments_ && !buildDepthMaterial(momentsMaterial_, true)) return false;
+    const bool cube = kind_ == ShadowTargetKind::Cube;
+    if (!buildDepthMaterial(depthMaterial_, false, cube)) return false;
+    if (moments_ && !buildDepthMaterial(momentsMaterial_, true, cube)) return false;
     return true;
 }
 
@@ -183,6 +188,10 @@ void ShadowTarget::render(const SceneView& scene, const math::Mat4& vp, int laye
 
     Material& mat = moments_ ? momentsMaterial_ : depthMaterial_;
     mat.bind();
+    if (kind_ == ShadowTargetKind::Cube) {
+        mat.program().setUniform("uLightPos", impl_->cubeLightPos);
+        mat.program().setUniform("uShadowFar", impl_->cubeFar);
+    }
     drawSceneDepth(scene, mat.program(), vp);
 
     gl::cullFace(gl::Face::Back);
@@ -226,10 +235,16 @@ bool CubeShadowMap::create(int size, bool moments) {
     return target_.create(ShadowTargetKind::Cube, size, 6, moments);
 }
 
+void ShadowTarget::setCubeDepthParams(const math::Vec3& lightPos, float farPlane) {
+    impl_->cubeLightPos = lightPos;
+    impl_->cubeFar = farPlane;
+}
+
 void CubeShadowMap::render(const SceneView& scene, const Light& pointLight, float zNear, float zFar) {
     zNear_ = zNear;
     zFar_ = zFar > zNear ? zFar : zNear + 1.f;
     faceVPs_ = pointLightFaceVPs(pointLight.position, zNear_, zFar_);
+    target_.setCubeDepthParams(pointLight.position, zFar_);
     for (int f = 0; f < 6; ++f)
         target_.render(scene, faceVPs_[f], f);
 }

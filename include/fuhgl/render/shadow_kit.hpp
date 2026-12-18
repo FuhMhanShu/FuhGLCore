@@ -77,6 +77,10 @@ public:
     /// Back faces are drawn (less shadow acne), like ShadowMap::render().
     void render(const SceneView& scene, const math::Mat4& vp, int layerOrFace = 0);
 
+    /// @brief W2c: Cube targets store the linear light distance / farPlane (what cubeShadow()
+    /// compares against); set the point light before render(). CubeShadowMap does this.
+    void setCubeDepthParams(const math::Vec3& lightPos, float farPlane);
+
     ShadowTargetKind kind() const { return kind_; }
     int size() const { return size_; }
     int layers() const { return layers_; }

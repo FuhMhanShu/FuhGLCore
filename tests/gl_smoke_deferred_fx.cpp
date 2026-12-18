@@ -156,6 +156,15 @@ int main() {
     const std::vector<unsigned char> noParallax = renderImage(&plainMat);
     expect(countDiff(base, noParallax, 10) > 50, "parallax/bump floor differs from plain floor");
 
+    // W2c: the point-light cube shadow (light 1) darkens a blob behind the box, not the scene
+    renderer.enablePointShadow(1, 256);
+    const std::vector<unsigned char> pointShadow = renderImage(nullptr);
+    renderer.disablePointShadow();
+    const int pointDarker = countDarker(pointShadow, base, 8);
+    std::fprintf(stderr, "gl_smoke_deferred_fx: pointShadowDarker=%d\n", pointDarker);
+    expect(pointDarker > 20, "point-light cube shadow darkens pixels");
+    expect(pointDarker < lit / 4, "point-light shadow is a blob, not the whole scene");
+
     expect(fuhgl::gl::lastError() == fuhgl::gl::Error::NoError, "no GL errors");
 
     if (g_failures) {

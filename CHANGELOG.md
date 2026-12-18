@@ -21,6 +21,10 @@ All notable changes to FuhGLCore are documented here. The format follows
   `effectSupported()`; renderers and the post chain gate effects with them (WebGL 2 / GLES 3.0 count as
   GL 3.3, HDR effects need float colour targets, GPU culling stays off on ES).
   `render::shadowTextureFilter()`. Example `examples/web_forward`, browser test `tests/web/forward-smoke.mjs`.
+- W2c deferred renderer in the browser: example `examples/web_deferred` and browser test
+  `tests/web/deferred-smoke.mjs` (checks of `gl_smoke_deferred_fx` and `gl_smoke_csm`, fails on any
+  WebGL console error). Shadow kit: `kSkCubeDepthVert`, `kSkCubeDepthFrag`, `kSkCubeMomentsFrag`,
+  `ShadowTarget::setCubeDepthParams()`.
 
 ### Fixed
 
@@ -32,6 +36,12 @@ All notable changes to FuhGLCore are documented here. The format follows
   `OES_texture_float_linear`) used a LINEAR filter, which is incomplete there — every sample read 0 and
   the whole scene was in shadow. They now use NEAREST on ES (the shaders filter with PCF).
   `gl_smoke_forward` additionally checks that the shadow is a blob, not the whole floor.
+- Point-light cube shadows (`DeferredRenderer::enablePointShadow`, `CubeShadowMap`) never darkened
+  anything: the depth pass stored non-linear perspective depth, the lighting compared it with the
+  linear distance / far plane. Cube targets now write the linear distance (hard and VSM).
+  `gl_smoke_deferred_fx` checks that the point shadow darkens a blob.
+- `DeferredPipeline::renderGBuffer()` releases texture units 0..15 first: G-buffer textures left bound
+  from the previous frame formed a framebuffer/texture feedback loop, and WebGL dropped those draws.
 - `queryDeviceInfo()` no longer queries desktop-only enums (profile mask, compute/SSBO limits) on
   GLES/WebGL contexts.
 

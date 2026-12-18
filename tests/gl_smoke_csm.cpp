@@ -110,6 +110,8 @@ int main() {
     expect(nearDarker > 100, "near view: CSM darkens the shadow blob (cascade 0)");
     expect(farLit > 1000, "far view: floor is lit");
     expect(farDarker > 15, "far view: CSM still shadows at distance (higher cascade)");
+    // W2: an unreadable cascade (e.g. LINEAR depth on GLES/WebGL) darkens the whole floor
+    expect(nearDarker < nearLit / 4 && farDarker < farLit / 4, "the shadows are blobs, not the whole floor");
     expect(fuhgl::gl::lastError() == fuhgl::gl::Error::NoError, "no GL errors");
 
     if (g_failures) {

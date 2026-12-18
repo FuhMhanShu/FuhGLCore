@@ -42,7 +42,9 @@ penumbra-sized filter), `vsm2D/Array` + `vsmMomentsFrag` (Chebyshev), `cubeShado
 **cross-fade** near the splits via `blendFrac`), `shadowBiasSlope` + normal-offset helper
 `shadowWorldPos`, and `contactShadow` (screen-space raymarch against a scene depth texture).
 The depth passes are ready-made programs: `kSkDepthVert + kSkDepthFrag` (hard) or
-`kSkDepthVert + kSkMomentsFrag` (VSM moments).
+`kSkDepthVert + kSkMomentsFrag` (VSM moments). Cube (point-light) targets use
+`kSkCubeDepthVert + kSkCubeDepthFrag / kSkCubeMomentsFrag`: they store the linear light
+distance divided by the far plane (set `uLightPos`, `uShadowFar`), which `cubeShadow()` expects.
 
 ## 3. DeferredRenderer on top of the kit (F46)
 

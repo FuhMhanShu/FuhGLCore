@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FuhGLCore – WebGL 2 deferred renderer</title>
+<style>
+*{box-sizing:border-box}body{margin:28px auto;max-width:860px;padding:0 20px;background:#101923;color:#e8f0f5;font:16px system-ui,sans-serif}
+h1{font-size:clamp(24px,4vw,36px);margin:0 0 8px}p{line-height:1.45;margin:10px 0}
+canvas{display:block;width:100%;height:min(45vw,320px);min-height:180px;outline:1px solid #536c80;outline-offset:3px;margin:18px 0}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+section{padding:12px;border:1px solid #35485a;border-radius:8px}section strong{display:block;margin-bottom:5px}
+output{color:#b6d6e0;overflow-wrap:anywhere}
+</style></head>
+<body>
+<h1>FuhGLCore – WebGL 2 deferred renderer</h1>
+<p id="status" role="status">Loading WebAssembly…</p>
+<canvas id="canvas" tabindex="0" width="640" height="360" aria-label="Deferred scene with SSAO, bloom and god rays"></canvas>
+<div class="metrics">
+<section><strong>Context</strong><output id="api">Waiting…</output></section>
+<section><strong>SSAO · bloom</strong><output id="post">Waiting…</output></section>
+<section><strong>God rays · parallax</strong><output id="rays">Waiting…</output></section>
+<section><strong>CSM near · far · point</strong><output id="csm">Waiting…</output></section>
+</div>
+<p>The DeferredRenderer draws a G-buffer, SSAO, a shadowed sun and a point light, bloom from an HDR lamp and
+god rays. The first frame runs the checks of the native <code>gl_smoke_deferred_fx</code> and <code>gl_smoke_csm</code> tests.</p>
+<script>
+var Module={canvas:document.getElementById('canvas'),onAbort:function(reason){
+  if(document.documentElement.dataset.result==='loading'){document.documentElement.dataset.result='failed';document.getElementById('status').textContent='WASM initialization failed: '+reason;}
+}};
+new MutationObserver(function(){
+  var d=document.documentElement.dataset;
+  if(d.api)document.getElementById('api').textContent=d.api+(d.floatTargets==='1'?' · float targets':' · no float targets');
+  if(d.ssao)document.getElementById('post').textContent=d.ssao+' · '+d.bloom+' px';
+  if(d.rays)document.getElementById('rays').textContent=d.rays+' · '+d.parallax;
+  if(d.csmNear)document.getElementById('csm').textContent=d.csmNear+' · '+d.csmFar+' · '+d.pointShadow+' px';
+}).observe(document.documentElement,{attributes:true});
+</script>
+{{{ SCRIPT }}}
+</body></html>

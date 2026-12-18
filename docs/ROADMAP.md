@@ -37,8 +37,14 @@ effect gating is API-family aware (WebGL 2 / GLES 3.0 count as GL 3.3 for shader
 effects need float colour targets, GPU culling stays off on ES); shadow textures use NEAREST on
 GLES/WebGL. `examples/web_forward` runs the checks of `gl_smoke_forward` (lit floor, shadow blob, fog)
 through ForwardRenderer in Chromium (`tests/web/forward-smoke.mjs`).
-Open in W2: deferred renderer and post chain on WebGL (float G-buffer, IBL), measured cost of
-indirect GL calls, browser checks for CSM / point shadows.
+W2c implementation: [deferred renderer in the browser](en/tutorials/web-w2c-deferred.md)
+([Deutsch](de/tutorials/web-w2c-deferred.md)). `examples/web_deferred` runs the checks of
+`gl_smoke_deferred_fx` (G-buffer lighting, sky, SSAO, bloom, god rays, parallax, point-light shadow)
+and `gl_smoke_csm` (near/far cascades) in Chromium; any WebGL console error fails the test.
+Fixed on the way: G-buffer draws formed a framebuffer/texture feedback loop that WebGL rejects, and
+point-light cube shadows never darkened anything (non-linear depth compared with a linear distance).
+Open in W2: IBL environment and TAA/DoF/volumetric fog checks in the browser, measured cost of
+indirect GL calls; then W3 (browser SDK target).
 
 ## Priority and dependencies
 
