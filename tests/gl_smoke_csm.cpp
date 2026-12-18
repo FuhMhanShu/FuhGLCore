@@ -95,6 +95,35 @@ int main() {
     const auto nearNoShadow = renderImage({0.f, 4.f, 8.f}, -0.38f);
     renderer.enableCsmShadows(1024, 4);
     const auto nearCsm = renderImage({0.f, 4.f, 8.f}, -0.38f);
+    // diagnostics (printed always, cheap): GPU, cascade splits and the depth range per layer,
+    // so a driver-specific failure (e.g. a layer that stays uncleared) shows in the CI log
+    {
+        const fuhgl::gl::DeviceInfo info = fuhgl::gl::queryDeviceInfo();
+        const fuhgl::render::CascadeShadowMap* c = renderer.cascadeShadowMap();
+        std::fprintf(stderr, "gl_smoke_csm: renderer=\"%s\" splits=", info.renderer.c_str());
+        for (int i = 0; i <= c->cascadeCount(); ++i) std::fprintf(stderr, "%.2f ", c->splits()[i]);
+        std::fprintf(stderr, "\n");
+        if (fuhgl::gl::functions().glGetTexImage) {
+            const int size = 1024, layers = c->cascadeCount();
+            std::vector<float> depth(static_cast<size_t>(size) * size * layers, -1.f);
+            fuhgl::gl::activeTexture(fuhgl::gl::GL_TEXTURE0);
+            fuhgl::gl::functions().glBindTexture(fuhgl::gl::GL_TEXTURE_2D_ARRAY, c->textureId());
+            fuhgl::gl::getTexImage(fuhgl::gl::GL_TEXTURE_2D_ARRAY, 0, fuhgl::gl::GL_DEPTH_COMPONENT,
+                                   fuhgl::gl::GL_FLOAT, depth.data());
+            for (int l = 0; l < layers; ++l) {
+                float lo = 2.f, hi = -2.f;
+                long written = 0;
+                const size_t n = static_cast<size_t>(size) * size;
+                for (size_t i = 0; i < n; ++i) {
+                    const float d = depth[static_cast<size_t>(l) * n + i];
+                    lo = d < lo ? d : lo;
+                    hi = d > hi ? d : hi;
+                    if (d < 0.9999f) ++written;
+                }
+                std::fprintf(stderr, "gl_smoke_csm: layer %d depth min=%.4f max=%.4f written=%ld\n", l, lo, hi, written);
+            }
+        }
+    }
     renderer.disableCsmShadows();
     const auto farNoShadow = renderImage({0.f, 14.f, 32.f}, -0.42f);
     renderer.enableCsmShadows(1024, 4);
@@ -106,6 +135,15 @@ int main() {
                  "gl_smoke_csm: near darker=%d lit=%d (csmLit=%d) | far darker=%d lit=%d (csmLit=%d) | center near csm=%d noshadow=%d\n",
                  nearDarker, nearLit, litOf(nearCsm), farDarker, farLit, litOf(farCsm),
                  nearCsm[(H / 2 * W + W / 2) * 4], nearNoShadow[(H / 2 * W + W / 2) * 4]);
+    {   // diagnostics: repeat the near pair (first-frame effects show as a difference)
+        renderer.disableCsmShadows();
+        const auto again = renderImage({0.f, 4.f, 8.f}, -0.38f);
+        renderer.enableCsmShadows(1024, 4);
+        const auto againCsm = renderImage({0.f, 4.f, 8.f}, -0.38f);
+        const auto [d2, l2] = countDarker(againCsm, again);
+        std::fprintf(stderr, "gl_smoke_csm: near repeat darker=%d lit=%d | first-pass noshadow lit=%d\n", d2, l2,
+                     litOf(nearNoShadow));
+    }
     expect(nearLit > 500, "near view: floor is lit");
     expect(nearDarker > 100, "near view: CSM darkens the shadow blob (cascade 0)");
     expect(farLit > 1000, "far view: floor is lit");
