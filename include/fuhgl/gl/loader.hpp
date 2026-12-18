@@ -35,6 +35,10 @@ enum class ApiFamily {
     WebGL,     ///< WebGL in a browser; `version` holds the matching ES version (WebGL 2 -> ES 3.0)
 };
 
+/// feature macro: gl::ApiFamily, gl::Api, parseApi(), api() (W2a); downstream code uses it to
+/// gate on the API family instead of version(), which reports 0.0 on GLES/WebGL
+#define FUHGL_GL_API_FAMILY_W2A 1
+
 /// @brief W2: family + version of a context, e.g. {WebGL, {3, 0}} for WebGL 2.
 struct Api {
     ApiFamily family = ApiFamily::DesktopGL;

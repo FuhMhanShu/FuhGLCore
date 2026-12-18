@@ -36,6 +36,8 @@ All notable changes to FuhGLCore are documented here. The format follows
   other's consumers. Package consumer `tests/package` (CI: native on Linux/Windows/macOS, web SDK,
   source checkout), browser test `tests/web/consumer-smoke.mjs`, measurements `tests/web/measure.mjs`,
   guide with browser/device limits.
+- Feature macro `FUHGL_GL_API_FAMILY_W2A` (`fuhgl/gl/loader.hpp`): downstream code can gate on
+  `gl::api()` instead of `gl::version()` (0.0 on GLES/WebGL) while still building against older Core.
 
 ### Fixed
 
