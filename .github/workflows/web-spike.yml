@@ -57,6 +57,22 @@ jobs:
           cp build-web-platform/examples/web_forward/web_forward.{html,js,wasm} build-web/platform/
           cp build-web-platform/examples/web_deferred/web_deferred.{html,js,wasm} build-web/platform/
           cp build-web-platform/examples/web_effects/web_effects.{html,js,wasm} build-web/platform/
+      - name: Web SDK package consumer (W3) — installed package and source checkout
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cmake --install build-web-platform --prefix "$RUNNER_TEMP/fuhgl-web-sdk"
+          # the Emscripten toolchain only searches its sysroot: point CMAKE_FIND_ROOT_PATH at the SDK
+          emcmake cmake -S tests/package -B build-web-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_ROOT_PATH="$RUNNER_TEMP/fuhgl-web-sdk"
+          cmake --build build-web-consumer --parallel 2
+          emcmake cmake -S tests/package -B build-web-consumer-src -DCMAKE_BUILD_TYPE=Release -DFUHGL_CONSUMER_CORE_DIR="$GITHUB_WORKSPACE"
+          cmake --build build-web-consumer-src --parallel 2
+          # a native consumer must not accept the web SDK (32-bit package, Emscripten flavour)
+          if cmake -S tests/package -B build-native-vs-web -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/fuhgl-web-sdk" > /tmp/native-vs-web.log 2>&1; then
+            echo "native consumer accepted the web SDK"; exit 1
+          fi
+          mkdir -p build-web/consumer build-web/consumer-src
+          cp build-web-consumer/fuhgl_consumer.{html,js,wasm} build-web/consumer/
+          cp build-web-consumer-src/fuhgl_consumer.{html,js,wasm} build-web/consumer-src/
       - name: Install pinned browser test dependency
         run: |
           npm install --prefix tests/web --ignore-scripts --no-audit --no-fund
@@ -79,6 +95,9 @@ jobs:
           node tests/web/forward-smoke.mjs
           node tests/web/deferred-smoke.mjs
           node tests/web/effects-smoke.mjs
+          node tests/web/consumer-smoke.mjs http://127.0.0.1:8000/consumer/fuhgl_consumer.html
+          node tests/web/consumer-smoke.mjs http://127.0.0.1:8000/consumer-src/fuhgl_consumer.html
+          node tests/web/measure.mjs
       - name: Upload browser build and real screenshot
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -112,6 +131,10 @@ jobs:
             build-web/platform/web_effects.html
             build-web/platform/web_effects.js
             build-web/platform/web_effects.wasm
+            build-web/consumer/fuhgl_consumer.html
+            build-web/consumer/fuhgl_consumer.js
+            build-web/consumer/fuhgl_consumer.wasm
+            build-web/artifacts/*.json
             build-web/artifacts/*.png
           if-no-files-found: warn
 

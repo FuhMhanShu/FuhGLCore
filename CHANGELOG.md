@@ -30,6 +30,13 @@ All notable changes to FuhGLCore are documented here. The format follows
   `gl_smoke_volfog`, plus a measurement of indirect vs. direct GL calls). `Texture::width()`, `height()`,
   `depth()`, `internalFormat()` report the level-0 shape given through the wrapper.
 
+- W3a web SDK: the Emscripten build installs as the `FuhGLCore` CMake package with
+  `FuhGLCore::web_platform`, `FuhGLCore::fuhglcore` (browser subset) and `fuhgl_add_web_executable()`
+  (`cmake/FuhGLCoreWeb.cmake`, default page `cmake/web/shell.html`). Native and web packages reject each
+  other's consumers. Package consumer `tests/package` (CI: native on Linux/Windows/macOS, web SDK,
+  source checkout), browser test `tests/web/consumer-smoke.mjs`, measurements `tests/web/measure.mjs`,
+  guide with browser/device limits.
+
 ### Fixed
 
 - `Environment::createFromCubemap()` failed on GLES/WebGL: the source size came from

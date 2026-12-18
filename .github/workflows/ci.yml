@@ -66,6 +66,14 @@ jobs:
           make -j"$(nproc)"
           ./consumer
 
+      - name: Package consumer (W3) — install, find_package(FuhGLCore) from a separate project, run it
+        shell: bash
+        run: |
+          cmake --install build --config Release --prefix "$RUNNER_TEMP/fuhgl-prefix"
+          cmake -S tests/package -B "$RUNNER_TEMP/fuhgl-consumer" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/fuhgl-prefix"
+          cmake --build "$RUNNER_TEMP/fuhgl-consumer" --config Release
+          ctest --test-dir "$RUNNER_TEMP/fuhgl-consumer" -C Release --output-on-failure
+
       - name: Unit tests (label "unit" — no GL context required)
         run: ctest --test-dir build -C Release --output-on-failure -L unit
 

@@ -49,7 +49,15 @@ W2d implementation: [IBL, TAA, DoF and volumetric fog in the browser](en/tutoria
 its source cubemap through a framebuffer on GLES/WebGL (`Texture` remembers its level-0 shape), the
 forward pipeline releases texture units after binding its target (feedback loop). Indirect GL calls
 through the loader table cost the same as direct calls (38 vs 37 ns in Chromium): no change needed.
-W2 is complete; next is W3 (browser SDK target).
+W2 is complete.
+W3a implementation: [web SDK](en/tutorials/web-w3-sdk.md) ([Deutsch](de/tutorials/web-w3-sdk.md)).
+An Emscripten build installs as the `FuhGLCore` CMake package (`FuhGLCore::web_platform`,
+`FuhGLCore::fuhglcore`, `fuhgl_add_web_executable()`, default page); native and web packages reject
+each other's consumers. `tests/package` is built in CI against the installed native package (Linux,
+Windows, macOS), the installed web SDK and a source checkout, and checked in Chromium. The guide
+documents browser/device limits; `tests/web/measure.mjs` records download size, startup and frame
+time of the reference scenes.
+Open in W3: W3b, a FuhGlGraphics browser sample that consumes the pinned Core revision.
 
 ## Priority and dependencies
 

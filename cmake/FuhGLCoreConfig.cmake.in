@@ -1,1 +1,20 @@
+@PACKAGE_INIT@
+
+# W3: one package name, two flavours. A web SDK (Emscripten build) only fits an Emscripten
+# consumer and a native package only a native one; report "not found" instead of failing, so
+# that callers with a fallback (e.g. FetchContent) can go on.
+set(FUHGLCORE_WEB @FUHGL_PACKAGE_WEB@)
+if(FUHGLCORE_WEB AND NOT EMSCRIPTEN)
+    set(FuhGLCore_FOUND FALSE)
+    set(FuhGLCore_NOT_FOUND_MESSAGE "this FuhGLCore package is the web SDK (Emscripten); configure with emcmake")
+    return()
+elseif(NOT FUHGLCORE_WEB AND EMSCRIPTEN)
+    set(FuhGLCore_FOUND FALSE)
+    set(FuhGLCore_NOT_FOUND_MESSAGE "this FuhGLCore package is native; build FuhGLCore with emcmake for the web SDK")
+    return()
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/FuhGLCoreTargets.cmake")
+if(FUHGLCORE_WEB)
+    include("${CMAKE_CURRENT_LIST_DIR}/FuhGLCoreWeb.cmake")
+endif()
