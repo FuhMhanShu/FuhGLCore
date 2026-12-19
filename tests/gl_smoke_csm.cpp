@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 namespace {
@@ -16,6 +17,63 @@ int g_failures = 0;
 void expect(bool cond, const char* what) {
     std::fprintf(stderr, "  [%s] %s\n", cond ? "ok" : "FAIL", what);
     if (!cond) ++g_failures;
+}
+
+// Diagnostics for drivers where the forward pass comes out dark (Apple Software Renderer): the
+// validation log of the program left current by the last draw, the units its samplers use with
+// what is bound there, and a coarse brightness map of the image.
+void dumpDrawState(const char* label) {
+    auto& f = fuhgl::gl::functions();
+    fuhgl::gl::GLint prog = 0;
+    f.glGetIntegerv(fuhgl::gl::GL_CURRENT_PROGRAM, &prog);
+    if (prog == 0) return;
+    if (f.glValidateProgram) {
+        f.glValidateProgram(static_cast<fuhgl::gl::GLuint>(prog));
+        fuhgl::gl::GLint ok = 0, len = 0;
+        f.glGetProgramiv(static_cast<fuhgl::gl::GLuint>(prog), fuhgl::gl::GL_VALIDATE_STATUS, &ok);
+        f.glGetProgramiv(static_cast<fuhgl::gl::GLuint>(prog), 0x8B84 /*GL_INFO_LOG_LENGTH*/, &len);
+        std::string log(static_cast<size_t>(len > 1 ? len : 1), '\0');
+        if (len > 1) f.glGetProgramInfoLog(static_cast<fuhgl::gl::GLuint>(prog), len, nullptr, &log[0]);
+        std::fprintf(stderr, "gl_smoke_csm: [%s] validate=%d log=\"%s\"\n", label, ok, log.c_str());
+    }
+    if (!f.glGetActiveUniform || !f.glGetUniformiv) return;
+    fuhgl::gl::GLint count = 0;
+    f.glGetProgramiv(static_cast<fuhgl::gl::GLuint>(prog), 0x8B86 /*GL_ACTIVE_UNIFORMS*/, &count);
+    for (fuhgl::gl::GLint i = 0; i < count; ++i) {
+        char name[128] = {};
+        fuhgl::gl::GLint size = 0;
+        fuhgl::gl::GLenum type = 0;
+        f.glGetActiveUniform(static_cast<fuhgl::gl::GLuint>(prog), static_cast<fuhgl::gl::GLuint>(i), sizeof(name),
+                             nullptr, &size, &type, name);
+        const bool sampler = type == 0x8B5E /*2D*/ || type == 0x8DC1 /*2D_ARRAY*/ || type == 0x8B60 /*CUBE*/ ||
+                             type == 0x8B62 /*2D_SHADOW*/ || type == 0x8DC4 /*2D_ARRAY_SHADOW*/;
+        if (!sampler) continue;
+        fuhgl::gl::GLint unit = -1;
+        f.glGetUniformiv(static_cast<fuhgl::gl::GLuint>(prog), f.glGetUniformLocation(static_cast<fuhgl::gl::GLuint>(prog), name), &unit);
+        fuhgl::gl::activeTexture(fuhgl::gl::GL_TEXTURE0 + static_cast<fuhgl::gl::GLenum>(unit));
+        fuhgl::gl::GLint b2d = 0, bArr = 0, bCube = 0;
+        f.glGetIntegerv(0x8069 /*GL_TEXTURE_BINDING_2D*/, &b2d);
+        f.glGetIntegerv(0x8C1D /*GL_TEXTURE_BINDING_2D_ARRAY*/, &bArr);
+        f.glGetIntegerv(0x8514 /*GL_TEXTURE_BINDING_CUBE_MAP*/, &bCube);
+        std::fprintf(stderr, "gl_smoke_csm: [%s] sampler %s type=0x%x unit=%d bound 2d=%d array=%d cube=%d\n", label,
+                     name, type, unit, b2d, bArr, bCube);
+    }
+    fuhgl::gl::activeTexture(fuhgl::gl::GL_TEXTURE0);
+}
+
+void brightnessMap(const char* label, const std::vector<unsigned char>& px, int w, int h) {
+    static const char kRamp[] = " .:-=+*#%@";
+    std::fprintf(stderr, "gl_smoke_csm: [%s] red map (top row first)\n", label);
+    for (int cy = 11; cy >= 0; --cy) {
+        char row[25] = {};
+        for (int cx = 0; cx < 24; ++cx) {
+            long sum = 0, n = 0;
+            for (int y = cy * h / 12; y < (cy + 1) * h / 12; ++y)
+                for (int x = cx * w / 24; x < (cx + 1) * w / 24; ++x, ++n) sum += px[(static_cast<size_t>(y) * w + x) * 4];
+            row[cx] = kRamp[(n ? sum / n : 0) * 9 / 255];
+        }
+        std::fprintf(stderr, "gl_smoke_csm:   |%s|\n", row);
+    }
 }
 
 } // namespace
@@ -93,8 +151,10 @@ int main() {
     // near view (cascade 0 covers it) and far view (higher cascade); noShadow first
     renderer.disableCsmShadows();
     const auto nearNoShadow = renderImage({0.f, 4.f, 8.f}, -0.38f);
+    dumpDrawState("near no-shadow");
     renderer.enableCsmShadows(1024, 4);
     const auto nearCsm = renderImage({0.f, 4.f, 8.f}, -0.38f);
+    dumpDrawState("near csm");
     // diagnostics (printed always, cheap): GPU, cascade splits and the depth range per layer,
     // so a driver-specific failure (e.g. a layer that stays uncleared) shows in the CI log
     {
@@ -143,6 +203,11 @@ int main() {
         const auto [d2, l2] = countDarker(againCsm, again);
         std::fprintf(stderr, "gl_smoke_csm: near repeat darker=%d lit=%d | first-pass noshadow lit=%d\n", d2, l2,
                      litOf(nearNoShadow));
+    }
+    if (litOf(nearNoShadow) < 15000) { // far below the reference (llvmpipe 21508): show where
+        brightnessMap("near no-shadow", nearNoShadow, W, H);
+        brightnessMap("near csm", nearCsm, W, H);
+        brightnessMap("far no-shadow", farNoShadow, W, H);
     }
     expect(nearLit > 500, "near view: floor is lit");
     expect(nearDarker > 100, "near view: CSM darkens the shadow blob (cascade 0)");

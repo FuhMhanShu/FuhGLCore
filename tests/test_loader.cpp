@@ -147,7 +147,7 @@ void runLoaderTests() {
         "glGetActiveAttrib", "glGetActiveUniform", "glGetActiveUniformName", "glGetActiveUniformsiv",
         "glGetActiveUniformBlockiv", "glGetActiveUniformBlockName", "glGetUniformIndices",
         "glGetProgramInterfaceiv", "glGetProgramResourceiv", "glGetProgramResourceName",
-        "glGetProgramResourceIndex", "glGetAttachedShaders",
+        "glGetProgramResourceIndex", "glGetAttachedShaders", "glValidateProgram",
     };
     for (const char* fn : f22) CHECK(names.count(fn) == 1);
 

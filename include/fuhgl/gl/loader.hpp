@@ -432,6 +432,7 @@ struct Functions {
     void (*glGetProgramResourceName)(GLuint program, GLenum programInterface, GLuint index, GLsizei bufSize, GLsizei* length, GLchar* name);
     GLuint (*glGetProgramResourceIndex)(GLuint program, GLenum programInterface, const GLchar* name);
     void (*glGetAttachedShaders)(GLuint program, GLsizei maxCount, GLsizei* count, GLuint* shaders);
+    void (*glValidateProgram)(GLuint program); ///< W2: diagnostics (validate the current draw state)
 };
 
 /// @brief Direct State Access entry points (GL 4.5). Filled by init() via procAddress;

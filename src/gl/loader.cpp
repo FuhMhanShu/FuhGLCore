@@ -236,6 +236,7 @@ const Entry kEntries[] = {
     FUHGL_ENTRY(glGetActiveUniformsiv), FUHGL_ENTRY(glGetActiveUniformBlockiv), FUHGL_ENTRY(glGetActiveUniformBlockName),
     FUHGL_ENTRY(glGetUniformIndices), FUHGL_ENTRY(glGetProgramInterfaceiv), FUHGL_ENTRY(glGetProgramResourceiv),
     FUHGL_ENTRY(glGetProgramResourceName), FUHGL_ENTRY(glGetProgramResourceIndex), FUHGL_ENTRY(glGetAttachedShaders),
+    FUHGL_ENTRY(glValidateProgram),
 };
 
 // DSA (GL 4.5) — optional, resolved by name in init().
