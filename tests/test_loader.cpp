@@ -10,6 +10,18 @@
 using namespace fuhgl::gl;
 
 void runLoaderTests() {
+    // W2: parseApi distinguishes desktop GL, GLES and WebGL
+    CHECK((parseApi("4.6.0 NVIDIA 535.54.03") == Api{ApiFamily::DesktopGL, {4, 6}}));
+    CHECK((parseApi("OpenGL ES 3.2 Mesa 23.2.1") == Api{ApiFamily::GLES, {3, 2}}));
+    CHECK((parseApi("OpenGL ES-CM 1.1") == Api{ApiFamily::GLES, {1, 1}}));
+    CHECK((parseApi("WebGL 2.0 (OpenGL ES 3.0 Chromium)") == Api{ApiFamily::WebGL, {3, 0}}));
+    CHECK((parseApi("OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))") == Api{ApiFamily::WebGL, {3, 0}}));
+    CHECK((parseApi("WebGL 1.0") == Api{ApiFamily::WebGL, {2, 0}}));
+    CHECK((parseApi("garbage") == Api{}));
+    CHECK((parseApi(nullptr) == Api{}));
+    CHECK((Api{ApiFamily::WebGL, {3, 0}}.es() && !Api{}.es()));
+    CHECK((parseVersion("OpenGL ES 3.2 Mesa") == Version{0, 0})); // desktop parser stays strict
+
     // parseVersion
     CHECK((parseVersion("4.6.0 NVIDIA 535.54.03") == Version{4, 6}));
     CHECK((parseVersion("3.3.0 Mesa 23.0.4") == Version{3, 3}));
@@ -135,7 +147,7 @@ void runLoaderTests() {
         "glGetActiveAttrib", "glGetActiveUniform", "glGetActiveUniformName", "glGetActiveUniformsiv",
         "glGetActiveUniformBlockiv", "glGetActiveUniformBlockName", "glGetUniformIndices",
         "glGetProgramInterfaceiv", "glGetProgramResourceiv", "glGetProgramResourceName",
-        "glGetProgramResourceIndex", "glGetAttachedShaders",
+        "glGetProgramResourceIndex", "glGetAttachedShaders", "glValidateProgram",
     };
     for (const char* fn : f22) CHECK(names.count(fn) == 1);
 

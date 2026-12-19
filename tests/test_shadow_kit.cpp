@@ -99,4 +99,17 @@ void runShadowKitTests() {
     CHECK(det);
     CHECK(diff);
     CHECK(poissonDisk(-3, 1u).empty());
+
+    // W2: shadow texture filters per API family
+    {
+        using fuhgl::gl::Api;
+        using fuhgl::gl::ApiFamily;
+        const Api desktop{ApiFamily::DesktopGL, {3, 3}}, web{ApiFamily::WebGL, {3, 0}}, es{ApiFamily::GLES, {3, 2}};
+        CHECK(fuhgl::render::shadowTextureFilter(fuhgl::gl::GL_DEPTH_COMPONENT24, desktop, false) == fuhgl::gl::GL_LINEAR);
+        CHECK(fuhgl::render::shadowTextureFilter(fuhgl::gl::GL_DEPTH_COMPONENT24, web, true) == fuhgl::gl::GL_NEAREST);
+        CHECK(fuhgl::render::shadowTextureFilter(fuhgl::gl::GL_DEPTH_COMPONENT24, es, true) == fuhgl::gl::GL_NEAREST);
+        CHECK(fuhgl::render::shadowTextureFilter(fuhgl::gl::GL_RGBA32F, web, false) == fuhgl::gl::GL_NEAREST);
+        CHECK(fuhgl::render::shadowTextureFilter(fuhgl::gl::GL_RGBA32F, web, true) == fuhgl::gl::GL_LINEAR);
+        CHECK(fuhgl::render::shadowTextureFilter(fuhgl::gl::GL_RGBA32F, desktop, false) == fuhgl::gl::GL_LINEAR);
+    }
 }

@@ -200,21 +200,71 @@ bool bakeEnvironment(const CubemapData& src, EnvironmentBake& out, int irradianc
     return true;
 }
 
+namespace {
+bool isFloatFormat(gl::GLint internal) {
+    return internal == gl::GL_RGB16F || internal == gl::GL_RGB32F || internal == gl::GL_RGBA16F ||
+           internal == gl::GL_RGBA32F || internal == gl::GL_RG16F || internal == gl::GL_RG32F;
+}
+
+// GLES/WebGL have no glGetTexImage: attach each face to a temporary framebuffer and read it
+// with glReadPixels (needs a colour-renderable source; float faces need EXT_color_buffer_float)
+bool readFacesThroughFramebuffer(const Texture& cube, bool isFloat, CubemapData& out) {
+    const auto& f = gl::functions();
+    if (!f.glGenFramebuffers || !f.glFramebufferTexture2D || !f.glReadPixels) return false;
+    gl::GLint previous = 0;
+    f.glGetIntegerv(gl::GL_FRAMEBUFFER_BINDING, &previous);
+    gl::GLuint fbo = 0;
+    f.glGenFramebuffers(1, &fbo);
+    f.glBindFramebuffer(gl::GL_FRAMEBUFFER, fbo);
+    const std::size_t n = static_cast<std::size_t>(out.size) * out.size;
+    std::vector<unsigned char> bytes;
+    bool ok = true;
+    for (int face = 0; face < 6 && ok; ++face) {
+        f.glFramebufferTexture2D(gl::GL_FRAMEBUFFER, gl::GL_COLOR_ATTACHMENT0,
+                                 gl::GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, cube.id(), 0);
+        if (f.glCheckFramebufferStatus(gl::GL_FRAMEBUFFER) != gl::GL_FRAMEBUFFER_COMPLETE) {
+            ok = false;
+            break;
+        }
+        out.face[face].assign(n * 4, 0.f);
+        if (isFloat) {
+            f.glReadPixels(0, 0, out.size, out.size, gl::GL_RGBA, gl::GL_FLOAT, out.face[face].data());
+        } else {
+            bytes.assign(n * 4, 0);
+            f.glReadPixels(0, 0, out.size, out.size, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, bytes.data());
+            for (std::size_t p = 0; p < n * 4; ++p) out.face[face][p] = bytes[p] / 255.f;
+        }
+    }
+    f.glBindFramebuffer(gl::GL_FRAMEBUFFER, static_cast<gl::GLuint>(previous));
+    f.glDeleteFramebuffers(1, &fbo);
+    if (!ok) std::fprintf(stderr, "Environment: source cubemap face is not colour-renderable, cannot read it back\n");
+    return ok;
+}
+} // namespace
+
 CubemapData readCubemap(const Texture& cube) {
     CubemapData out;
     if (!cube.id()) return out;
     cube.bind();
-    // query via a face target: some drivers return 0 for GL_TEXTURE_CUBE_MAP level queries
+    // query via a face target: some drivers return 0 for GL_TEXTURE_CUBE_MAP level queries;
+    // GLES/WebGL have no level queries, there the shape recorded by the wrapper is used
     gl::GLint size = 0, internal = 0;
     if (gl::functions().glGetTexLevelParameteriv) {
         gl::functions().glGetTexLevelParameteriv(gl::GL_TEXTURE_CUBE_MAP_POSITIVE_X, 0, gl::GL_TEXTURE_WIDTH, &size);
         gl::functions().glGetTexLevelParameteriv(gl::GL_TEXTURE_CUBE_MAP_POSITIVE_X, 0, gl::GL_TEXTURE_INTERNAL_FORMAT,
                                                   &internal);
     }
+    if (size <= 0) {
+        size = cube.width();
+        internal = cube.internalFormat();
+    }
     out.size = size;
     if (out.size <= 0) return CubemapData{};
-    const bool isFloat = (internal == gl::GL_RGB16F || internal == gl::GL_RGB32F || internal == gl::GL_RGBA16F ||
-                          internal == gl::GL_RGBA32F || internal == gl::GL_RG16F || internal == gl::GL_RG32F);
+    const bool isFloat = isFloatFormat(internal);
+    if (!gl::functions().glGetTexImage) {
+        if (!readFacesThroughFramebuffer(cube, isFloat, out)) return CubemapData{};
+        return out;
+    }
     for (int f = 0; f < 6; ++f) {
         const std::size_t n = static_cast<std::size_t>(out.size) * out.size;
         out.face[f].assign(n * 4, 0.f);

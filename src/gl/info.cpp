@@ -41,8 +41,16 @@ bool DeviceInfo::hasExtension(const char* name) const {
 std::string DeviceInfo::report() const {
     std::string out;
     char buf[512];
-    std::snprintf(buf, sizeof buf, "OpenGL %d.%d%s\n  Vendor:     %s\n  Renderer:   %s\n  GLSL:       %s\n  Version:    %s\n",
-                  version.major, version.minor, features.coreProfile ? " (core profile)" : "",
+    if (api.family == ApiFamily::WebGL) {
+        std::snprintf(buf, sizeof buf, "WebGL %d (OpenGL ES %d.%d)\n", api.version.major - 1, api.version.major, api.version.minor);
+        out += buf;
+    } else if (api.family == ApiFamily::GLES) {
+        std::snprintf(buf, sizeof buf, "OpenGL ES %d.%d\n", api.version.major, api.version.minor);
+        out += buf;
+    }
+    std::snprintf(buf, sizeof buf, "%s%d.%d%s\n  Vendor:     %s\n  Renderer:   %s\n  GLSL:       %s\n  Version:    %s\n",
+                  api.es() ? "  Context:    " : "OpenGL ", version.major, version.minor,
+                  features.coreProfile ? " (core profile)" : "",
                   vendor.c_str(), renderer.c_str(), glslVersion.c_str(), versionString.c_str());
     out += buf;
     std::snprintf(buf, sizeof buf, "  Extensions: %zu\n", extensions.size());
@@ -72,6 +80,24 @@ std::string DeviceInfo::report() const {
         bool any = false;
         for (const auto& c : caps) {
             if (!c.on) continue;
+            if (any) out += ", ";
+            out += c.name;
+            any = true;
+        }
+        if (!any) out += "(none)";
+    }
+    // W2: desktop-only calls that need a fallback when missing (WebGL 2 has none of them)
+    if (api.es()) {
+        out += "\n  Fallbacks: ";
+        const struct { bool on; const char* name; } missing[] = {
+            {features.compute, "compute"}, {features.shaderStorage, "SSBO"},
+            {features.floatRenderTargets, "float RT"}, {features.textureReadback, "texture readback"},
+            {features.bufferMapping, "buffer mapping"}, {features.polygonMode, "polygon mode"},
+            {features.drawIndirect, "indirect draw"}, {features.baseVertex, "base vertex"},
+        };
+        bool any = false;
+        for (const auto& c : missing) {
+            if (c.on) continue;
             if (any) out += ", ";
             out += c.name;
             any = true;
@@ -141,7 +167,55 @@ Features featuresFor(Version version, const std::vector<std::string>& extensions
     f.textureCompressionBc = version.atLeast(4, 2) || has("GL_ARB_texture_compression_bptc");
     f.textureCompressionEtc2 = version.atLeast(4, 3) || has("GL_ARB_ES3_compatibility");
     f.textureCompressionAstc = has("GL_KHR_texture_compression_astc_ldr") || has("GL_KHR_texture_compression_astc_hdr");
+    f.textureReadback = true;
+    f.bufferMapping = version.atLeast(3, 0) || has("GL_ARB_map_buffer_range");
+    f.polygonMode = true;
+    f.drawIndirect = version.atLeast(4, 0) || has("GL_ARB_draw_indirect");
+    f.baseVertex = version.atLeast(3, 2) || has("GL_ARB_draw_elements_base_vertex");
     return f;
+}
+
+Features featuresFor(Api api, const std::vector<std::string>& extensions) {
+    if (api.family == ApiFamily::DesktopGL) return featuresFor(api.version, extensions);
+    const auto has = [&](const char* n) {
+        for (const std::string& e : extensions)
+            if (e == n) return true;
+        return false;
+    };
+    const bool web = api.family == ApiFamily::WebGL;
+    const Version v = api.version;
+    const bool es30 = v.atLeast(3, 0), es31 = !web && v.atLeast(3, 1), es32 = !web && v.atLeast(3, 2);
+    Features f;
+    f.compute = es31;
+    f.shaderStorage = es31;
+    f.debugOutput = es32 || (!web && has("GL_KHR_debug"));
+    f.anisotropicFiltering = has("GL_EXT_texture_filter_anisotropic");
+    f.textureArrays = es30;
+    f.floatRenderTargets = es32 || has("GL_EXT_color_buffer_float");
+    f.instancedArrays = es30;
+    f.samplerObjects = es30;
+    f.timerQuery = has("GL_EXT_disjoint_timer_query") || has("GL_EXT_disjoint_timer_query_webgl2");
+    f.textureCompressionS3tc = has("GL_EXT_texture_compression_s3tc") || has("GL_WEBGL_compressed_texture_s3tc");
+    f.textureCompressionBc = has("GL_EXT_texture_compression_bptc");
+    f.textureCompressionEtc2 = (!web && es30) || has("GL_WEBGL_compressed_texture_etc");
+    f.textureCompressionAstc = has("GL_KHR_texture_compression_astc_ldr") || has("GL_KHR_texture_compression_astc_hdr") ||
+                               has("GL_WEBGL_compressed_texture_astc");
+    f.textureReadback = false;
+    f.bufferMapping = !web && es30;
+    f.polygonMode = !web && has("GL_NV_polygon_mode");
+    f.drawIndirect = es31;
+    f.baseVertex = es32 || (!web && (has("GL_EXT_draw_elements_base_vertex") || has("GL_OES_draw_elements_base_vertex")));
+    f.bindlessTextures = false;
+    return f;
+}
+
+const char* apiFamilyName(ApiFamily family) {
+    switch (family) {
+        case ApiFamily::DesktopGL: return "OpenGL";
+        case ApiFamily::GLES: return "OpenGL ES";
+        case ApiFamily::WebGL: return "WebGL";
+    }
+    return "OpenGL";
 }
 
 DeviceInfo queryDeviceInfo() {
@@ -168,12 +242,23 @@ DeviceInfo queryDeviceInfo() {
     if (functions().glGetError)
         while (functions().glGetError() != GL_NO_ERROR) {}
 
-    const GLint profileMask = geti(GL_CONTEXT_PROFILE_MASK);
-    info.features.coreProfile = (profileMask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
+
+    info.api = parseApi(info.versionString.c_str());
+    // W2: desktop-only queries are skipped on GLES/WebGL (browsers log every invalid enum)
+    if (!info.api.es()) {
+        const GLint profileMask = geti(GL_CONTEXT_PROFILE_MASK);
+        info.features.coreProfile = (profileMask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
+    }
+    if (info.api.es()) {
+        if (maj > 0) info.api.version = Version{maj, min}; // numeric query is exact (ES 3.x)
+        info.version = info.api.version;
+    } else {
+        info.api.version = info.version;
+    }
 
     info.extensions = extensions();
     const bool core = info.features.coreProfile;
-    info.features = featuresFor(info.version, info.extensions);
+    info.features = featuresFor(info.api, info.extensions);
     info.features.coreProfile = core;
     info.features.dsa = hasDsa();
 
@@ -188,8 +273,10 @@ DeviceInfo queryDeviceInfo() {
         functions().glGetIntegerv(GL_MAX_VIEWPORT_DIMS, vp);
         l.maxViewportWidth = vp[0];
         l.maxViewportHeight = vp[1];
-        functions().glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_COUNT, l.maxComputeWorkGroupCount);
-        functions().glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_SIZE, l.maxComputeWorkGroupSize);
+        if (!info.api.es() || info.features.compute) {
+            functions().glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_COUNT, l.maxComputeWorkGroupCount);
+            functions().glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_SIZE, l.maxComputeWorkGroupSize);
+        }
     }
     l.maxVertexAttribs = geti(GL_MAX_VERTEX_ATTRIBS);
     l.maxVertexUniformVectors = geti(GL_MAX_VERTEX_UNIFORM_VECTORS);
@@ -203,9 +290,12 @@ DeviceInfo queryDeviceInfo() {
     l.maxSamples = geti(GL_MAX_SAMPLES);
     l.maxUniformBufferBindings = geti(GL_MAX_UNIFORM_BUFFER_BINDINGS);
     l.maxUniformBufferSize = geti64(GL_MAX_UNIFORM_BUFFER_SIZE);
-    l.maxShaderStorageBufferBindings = geti(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS);
-    l.maxShaderStorageBufferSize = geti64(GL_MAX_SHADER_STORAGE_BUFFER_SIZE);
-    l.maxComputeWorkGroupInvocations = geti(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS);
+    if (!info.api.es() || info.features.shaderStorage) {
+        l.maxShaderStorageBufferBindings = geti(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS);
+        l.maxShaderStorageBufferSize = geti64(GL_MAX_SHADER_STORAGE_BUFFER_SIZE);
+    }
+    if (!info.api.es() || info.features.compute)
+        l.maxComputeWorkGroupInvocations = geti(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS);
     l.maxElementsVertices = geti(GL_MAX_ELEMENTS_VERTICES);
     l.maxElementsIndices = geti(GL_MAX_ELEMENTS_INDICES);
     l.maxVertexOutputComponents = geti(GL_MAX_VERTEX_OUTPUT_COMPONENTS);

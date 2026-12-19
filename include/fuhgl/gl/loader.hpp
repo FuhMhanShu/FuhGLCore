@@ -27,6 +27,28 @@ struct Version {
     constexpr bool operator!=(const Version& o) const { return !(*this == o); }
 };
 
+/// @brief W2: API family of a context. Version numbers are only comparable inside one family
+/// (OpenGL ES 3.0 is not desktop GL 3.0).
+enum class ApiFamily {
+    DesktopGL, ///< OpenGL (core or compatibility profile)
+    GLES,      ///< OpenGL ES (native drivers, e.g. Mesa, ANGLE)
+    WebGL,     ///< WebGL in a browser; `version` holds the matching ES version (WebGL 2 -> ES 3.0)
+};
+
+/// feature macro: gl::ApiFamily, gl::Api, parseApi(), api() (W2a); downstream code uses it to
+/// gate on the API family instead of version(), which reports 0.0 on GLES/WebGL
+#define FUHGL_GL_API_FAMILY_W2A 1
+
+/// @brief W2: family + version of a context, e.g. {WebGL, {3, 0}} for WebGL 2.
+struct Api {
+    ApiFamily family = ApiFamily::DesktopGL;
+    Version version{};
+    /// @brief True for GLES and WebGL (the GLSL ES dialects and ES feature rules apply).
+    constexpr bool es() const { return family != ApiFamily::DesktopGL; }
+    constexpr bool operator==(const Api& o) const { return family == o.family && version == o.version; }
+    constexpr bool operator!=(const Api& o) const { return !(*this == o); }
+};
+
 /// @brief Curated table of core GL function pointers, filled by init().
 struct Functions {
     // info / errors
@@ -410,6 +432,7 @@ struct Functions {
     void (*glGetProgramResourceName)(GLuint program, GLenum programInterface, GLuint index, GLsizei bufSize, GLsizei* length, GLchar* name);
     GLuint (*glGetProgramResourceIndex)(GLuint program, GLenum programInterface, const GLchar* name);
     void (*glGetAttachedShaders)(GLuint program, GLsizei maxCount, GLsizei* count, GLuint* shaders);
+    void (*glValidateProgram)(GLuint program); ///< W2: diagnostics (validate the current draw state)
 };
 
 /// @brief Direct State Access entry points (GL 4.5). Filled by init() via procAddress;
@@ -524,6 +547,10 @@ const Functions& functions();
 /// @brief Parsed GL_VERSION of the current context (call after init()).
 Version version();
 
+/// @brief W2: API family and version of the current context, parsed from GL_VERSION
+/// (call after init()). Desktop contexts return {DesktopGL, version()}.
+Api api();
+
 /// @brief Extension list of the current context (GL 4.3 style, with legacy fallback).
 std::vector<std::string> extensions();
 
@@ -534,6 +561,12 @@ bool hasExtension(const char* name);
 
 /// @brief Parse a GL_VERSION string like "4.6.0 NVIDIA 535.1" into {4, 6}.
 Version parseVersion(const char* versionString);
+
+/// @brief W2: parse any GL_VERSION string into family + version:
+/// "4.6.0 NVIDIA" -> {DesktopGL, 4.6}; "OpenGL ES 3.2 Mesa" -> {GLES, 3.2};
+/// "WebGL 2.0 (OpenGL ES 3.0 Chromium)" and Emscripten's "OpenGL ES 3.0 (WebGL 2.0 ...)" -> {WebGL, 3.0};
+/// WebGL 1.0 -> {WebGL, 2.0}. Unparsable strings give {DesktopGL, 0.0}.
+Api parseApi(const char* versionString);
 
 /// @brief PI-2: resolves `name` via `lookup`; if that returns null, retries with the "ARB" and then
 /// the "EXT" suffix (GL 3.1 drivers that export promoted functions only under extension names).

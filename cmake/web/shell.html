@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@FUHGL_WEB_TITLE@</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#101923;color:#e8f0f5;font:16px system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+#status{margin:0;padding:8px 14px;font-size:14px;color:#b6d6e0}
+canvas{display:block;flex:1;width:100%;min-height:0;outline:none}
+</style></head>
+<body>
+<p id="status" role="status">Loading WebAssembly…</p>
+<canvas id="canvas" tabindex="0" aria-label="@FUHGL_WEB_TITLE@"></canvas>
+<script>
+// default page of fuhgl_add_web_executable(): the app reports through document dataset and #status
+var Module={canvas:document.getElementById('canvas'),onAbort:function(reason){
+  if(document.documentElement.dataset.result==='loading'){document.documentElement.dataset.result='failed';document.getElementById('status').textContent='WASM initialization failed: '+reason;}
+}};
+if(!document.createElement('canvas').getContext('webgl2')){
+  document.documentElement.dataset.result='unsupported';
+  document.getElementById('status').textContent='This page needs WebGL 2.';
+}
+</script>
+{{{ SCRIPT }}}
+</body></html>

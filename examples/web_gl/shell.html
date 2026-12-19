@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-result="loading">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FuhGLCore – WebGL 2 GL module</title>
+<style>
+*{box-sizing:border-box}body{margin:28px auto;max-width:860px;padding:0 20px;background:#101923;color:#e8f0f5;font:16px system-ui,sans-serif}
+h1{font-size:clamp(24px,4vw,36px);margin:0 0 8px}p{line-height:1.45;margin:10px 0}
+canvas{display:block;width:100%;height:min(45vw,320px);min-height:180px;outline:1px solid #536c80;outline-offset:3px;margin:18px 0}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+section{padding:12px;border:1px solid #35485a;border-radius:8px}section strong{display:block;margin-bottom:5px}
+output{color:#b6d6e0;overflow-wrap:anywhere}
+</style></head>
+<body>
+<h1>FuhGLCore – WebGL 2 GL module</h1>
+<p id="status" role="status">Loading WebAssembly…</p>
+<canvas id="canvas" tabindex="0" width="640" height="360" aria-label="Lit instanced cubes rendered with the fuhgl GL module"></canvas>
+<div class="metrics">
+<section><strong>Context</strong><output id="api">Waiting…</output></section>
+<section><strong>Shader dialect</strong><output id="glsl">Waiting…</output></section>
+<section><strong>Float colour target</strong><output id="float">Waiting…</output></section>
+<section><strong>Fallbacks in use</strong><output id="fallbacks">Waiting…</output></section>
+</div>
+<p>Same C++ wrappers and <code>#version 330 core</code> shaders as on the desktop. The loader resolves WebGL 2,
+shaders are converted to GLSL ES 3.00, and missing desktop features are reported instead of called.</p>
+<script>
+var Module={canvas:document.getElementById('canvas'),onAbort:function(reason){
+  if(document.documentElement.dataset.result==='loading'){document.documentElement.dataset.result='failed';document.getElementById('status').textContent='WASM initialization failed: '+reason;}
+}};
+new MutationObserver(function(){
+  var d=document.documentElement.dataset;
+  if(d.api)document.getElementById('api').textContent=d.api+' · ES '+d.esVersion;
+  if(d.glsl)document.getElementById('glsl').textContent='GLSL '+d.glsl;
+  if(d.floatTarget)document.getElementById('float').textContent=d.floatTarget;
+  if(d.compute)document.getElementById('fallbacks').textContent=[d.compute==='0'?'no compute':'',d.ssbo==='0'?'no SSBO':'',d.texReadback==='0'?'FBO readback':''].filter(Boolean).join(' · ')||'none';
+}).observe(document.documentElement,{attributes:true});
+</script>
+{{{ SCRIPT }}}
+</body></html>

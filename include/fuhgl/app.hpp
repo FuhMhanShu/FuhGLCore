@@ -28,7 +28,7 @@ enum class AppStopReason { Requested, ContextLost, InitializationFailed, Schedul
 /// @brief Common App entry point. Desktop: stack App + run(); browser: keep
 /// the App alive (e.g. static or owner-managed) because run() returns after
 /// starting requestAnimationFrame. Never move or destroy it inside a callback.
-/// On browser, direct GLES3 calls are supported; the desktop loader is W2.
+/// On browser, the GL loader is filled from the WebGL 2 context (W2a); direct GLES3 calls also work.
 class App {
 public:
     using InitCallback = std::function<bool(Window& window)>;

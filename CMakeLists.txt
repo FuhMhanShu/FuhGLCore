@@ -5,18 +5,70 @@ option(FUHGL_BUILD_EXAMPLES "Build FuhGLCore examples" ON)
 option(FUHGL_BUILD_TESTS "Build FuhGLCore tests" ON)
 
 if(EMSCRIPTEN)
-    # W1a: experimental platform slice, intentionally not the full SDK yet.
-    # The desktop GL loader and renderer are ported in W2.
-    add_library(fuhglwebplatform STATIC src/platform/window_web.cpp src/platform/web_frame_loop.cpp src/platform/web_input.cpp src/platform/web_host.cpp src/platform/app_web.cpp)
+    # W1: experimental platform slice. W2a adds the GL loader and the GL wrapper
+    # module (WebGL 2 through Emscripten), W2b the render module.
+    add_library(fuhglwebplatform STATIC
+        src/platform/window_web.cpp src/platform/web_frame_loop.cpp src/platform/web_input.cpp
+        src/platform/web_host.cpp src/platform/app_web.cpp
+        src/gl/loader.cpp src/gl/error.cpp src/gl/info.cpp src/gl/shader.cpp src/gl/glsl_variants.cpp
+        src/gl/program.cpp src/gl/buffer.cpp src/gl/vao.cpp src/gl/texture.cpp src/gl/renderbuffer.cpp
+        src/gl/framebuffer.cpp src/gl/state.cpp src/gl/sampler.cpp src/gl/sync.cpp
+        # W2b: render module (forward/deferred renderers, lights, shadows, post chain, meshes, text)
+        src/skybox.cpp
+        src/render/mesh.cpp src/render/culling.cpp src/render/material.cpp src/render/environment.cpp
+        src/render/graph.cpp src/render/light.cpp src/render/shadow.cpp src/render/shadow_kit.cpp
+        src/render/forward_renderer.cpp src/render/deferred_renderer.cpp src/render/forward.cpp
+        src/render/deferred.cpp src/render/procedural.cpp src/render/terrain.cpp src/render/lod.cpp
+        src/render/simplify.cpp src/render/post_chain.cpp src/render/solid.cpp src/render/text.cpp
+        src/render/wireframe.cpp)
     add_library(FuhGLCore::web_platform ALIAS fuhglwebplatform)
-    target_include_directories(fuhglwebplatform PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+    include(GNUInstallDirs)
+    target_include_directories(fuhglwebplatform PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
     target_compile_features(fuhglwebplatform PUBLIC cxx_std_17)
     target_link_options(fuhglwebplatform INTERFACE "-sMIN_WEBGL_VERSION=2" "-sMAX_WEBGL_VERSION=2")
+    set_target_properties(fuhglwebplatform PROPERTIES EXPORT_NAME web_platform)
+
+    # W3: downstream projects link FuhGLCore::fuhglcore on every target; in the web SDK that name
+    # is the browser subset (platform + GL + render modules), see docs/en/tutorials/web-w3-sdk.md
+    add_library(fuhglcore INTERFACE)
+    target_link_libraries(fuhglcore INTERFACE fuhglwebplatform)
+    add_library(FuhGLCore::fuhglcore ALIAS fuhglcore)
+
+    # W3: fuhgl_add_web_executable() + default shell page, usable from the build tree
+    # (add_subdirectory/FetchContent) and from the installed package (find_package)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/FuhGLCoreWeb.cmake")
+
+    # --- install / package export (web SDK) ---
+    set(FUHGL_PACKAGE_WEB ON)
+    install(TARGETS fuhglwebplatform fuhglcore
+        EXPORT FuhGLCoreTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    include(CMakePackageConfigHelpers)
+    install(EXPORT FuhGLCoreTargets NAMESPACE FuhGLCore:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/FuhGLCore)
+    # wasm32 (CMAKE_SIZEOF_VOID_P 4): the version file also keeps native consumers away
+    write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/FuhGLCoreConfigVersion.cmake
+        VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
+    configure_package_config_file(cmake/FuhGLCoreConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/FuhGLCoreConfig.cmake
+        INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/FuhGLCore)
+    install(FILES
+        ${CMAKE_CURRENT_BINARY_DIR}/FuhGLCoreConfig.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/FuhGLCoreConfigVersion.cmake
+        cmake/FuhGLCoreWeb.cmake
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/FuhGLCore)
+    install(FILES cmake/web/shell.html DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/FuhGLCore/web)
     if(FUHGL_BUILD_EXAMPLES)
         add_subdirectory(examples/web_window)
         add_subdirectory(examples/web_input)
         add_subdirectory(examples/web_host)
         add_subdirectory(examples/web_app)
+        add_subdirectory(examples/web_gl)
+        add_subdirectory(examples/web_forward)
+        add_subdirectory(examples/web_deferred)
+        add_subdirectory(examples/web_effects)
     endif()
     return()
 endif()
@@ -134,6 +186,7 @@ endif()
 
 # --- install / package export -------------------------------------------------
 include(GNUInstallDirs)
+set(FUHGL_PACKAGE_WEB OFF)
 install(TARGETS fuhglcore
     EXPORT FuhGLCoreTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

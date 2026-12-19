@@ -399,6 +399,9 @@ void DeferredPipeline::renderGBuffer(const SceneView& scene) {
     lightsUbo_.upload(block);
     lightsUbo_.bindBase(0);
 
+    // W2: the previous frame's lighting/post passes leave G-buffer textures bound (feedback loop)
+    detail::releaseTextureUnits2D();
+
     // --- pass 1: G-buffer ---
     gbuffer_.bind();
     const gl::GLenum drawBufs[5] = {gl::GL_COLOR_ATTACHMENT0, gl::GL_COLOR_ATTACHMENT1, gl::GL_COLOR_ATTACHMENT2,

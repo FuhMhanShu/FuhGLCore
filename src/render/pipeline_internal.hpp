@@ -9,6 +9,19 @@
 
 namespace fuhgl::render::detail {
 
+/// @brief W2: releases GL_TEXTURE_2D on units 0..15 before a pass draws into a framebuffer.
+/// Earlier passes (or the caller) can leave the pass's own target texture bound; the default
+/// shaders keep samplers on some of those units even when an item has no texture. WebGL rejects
+/// every draw while a bound texture is also attached to the target ("feedback loop"), desktop
+/// GL only misbehaves when it is actually sampled.
+inline void releaseTextureUnits2D() {
+    for (int unit = 0; unit < 16; ++unit) {
+        gl::activeTexture(gl::GL_TEXTURE0 + static_cast<gl::GLenum>(unit));
+        gl::functions().glBindTexture(gl::GL_TEXTURE_2D, 0);
+    }
+    gl::activeTexture(gl::GL_TEXTURE0);
+}
+
 /// @brief Binds the material for a draw item and sets the per-item uniforms
 /// (uModel/uViewProj + material fields). Preset materials (builtinShader = true)
 /// drive the pipeline's default program via uAlbedo/uEmissive/uUseTex/uMatTex

@@ -8,6 +8,8 @@
 ///              + kSkUniforms + kSkFuncs + "void main() { ... }"
 ///   depth pass (hard shadows): kSkDepthVert + kSkDepthFrag (complete programs)
 ///   depth pass (VSM moments):  kSkDepthVert + kSkMomentsFrag
+///   cube (point light):        kSkCubeDepthVert + kSkCubeDepthFrag / kSkCubeMomentsFrag
+///                              (linear distance / far; set uLightPos + uShadowFar)
 ///
 /// The kit covers: hard depth compare, poisson-disk PCF (2D + array), PCSS
 /// (blocker search + penumbra-sized filter), VSM (Chebyshev, 2D + array + cube),
@@ -47,6 +49,48 @@ void main() {
     float dy = dFdy(d);
     float m2 = d * d + 0.25 * (dx * dx + dy * dy);
     oMoments = vec4(d, m2, 0.0, 1.0);
+}
+)GLSL";
+
+/// @brief W2c: depth-pass vertex shader for cube (point-light) targets: also passes the world
+/// position on, so the fragment shader can store the linear light distance.
+inline constexpr const char* kSkCubeDepthVert = R"GLSL(#version 330 core
+layout(location = 0) in vec3 aPos;
+layout(location = 4) in mat4 aInstanceModel;
+uniform mat4 uModel;
+uniform mat4 uLightVP;
+uniform int uInstanced;
+out vec3 vWorldPos;
+void main() {
+    mat4 model = (uInstanced == 1) ? (uModel * aInstanceModel) : uModel;
+    vec4 world = model * vec4(aPos, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = uLightVP * world;
+}
+)GLSL";
+
+/// @brief W2c: cube depth pass: stores length(world - uLightPos) / uShadowFar as depth — the value
+/// cubeShadow() / the deferred point-light shadow compare against. (A plain perspective depth is
+/// non-linear and made every point read as lit.)
+inline constexpr const char* kSkCubeDepthFrag = R"GLSL(#version 330 core
+in vec3 vWorldPos;
+uniform vec3 uLightPos;
+uniform float uShadowFar;
+void main() { gl_FragDepth = clamp(length(vWorldPos - uLightPos) / max(uShadowFar, 1e-6), 0.0, 1.0); }
+)GLSL";
+
+/// @brief W2c: cube VSM moments of the linear light distance (matches cubeShadowMoments()).
+inline constexpr const char* kSkCubeMomentsFrag = R"GLSL(#version 330 core
+in vec3 vWorldPos;
+uniform vec3 uLightPos;
+uniform float uShadowFar;
+out vec4 oMoments;
+void main() {
+    float d = clamp(length(vWorldPos - uLightPos) / max(uShadowFar, 1e-6), 0.0, 1.0);
+    float dx = dFdx(d);
+    float dy = dFdy(d);
+    oMoments = vec4(d, d * d + 0.25 * (dx * dx + dy * dy), 0.0, 1.0);
+    gl_FragDepth = d;
 }
 )GLSL";
 

@@ -25,6 +25,42 @@ loss and W0/W1 regressions; tutorials include the actual Chromium screenshot.
 W1 implementation is complete on the experimental target once native CI passes;
 real hardware and broader browser acceptance remain separate.
 The common loader/render portability remains W2.
+W2a implementation: [GL module in the browser](en/tutorials/web-w2a-gl.md)
+([Deutsch](de/tutorials/web-w2a-gl.md)). Loader via Emscripten, API family detection
+(`gl::api()`: desktop GL / GLES / WebGL), capability rules per family with documented
+fallbacks, GLSL ES 3.00 variant (`300es`, also forced over the whole native GL suite in CI),
+and a browser-lit instanced scene with pixel checks and a float-render-target probe
+(`examples/web_gl`, `tests/web/gl-smoke.mjs`).
+W2b implementation: [render module in the browser](en/tutorials/web-w2b-forward.md)
+([Deutsch](de/tutorials/web-w2b-forward.md)). The web library contains the render module;
+effect gating is API-family aware (WebGL 2 / GLES 3.0 count as GL 3.3 for shader effects, HDR
+effects need float colour targets, GPU culling stays off on ES); shadow textures use NEAREST on
+GLES/WebGL. `examples/web_forward` runs the checks of `gl_smoke_forward` (lit floor, shadow blob, fog)
+through ForwardRenderer in Chromium (`tests/web/forward-smoke.mjs`).
+W2c implementation: [deferred renderer in the browser](en/tutorials/web-w2c-deferred.md)
+([Deutsch](de/tutorials/web-w2c-deferred.md)). `examples/web_deferred` runs the checks of
+`gl_smoke_deferred_fx` (G-buffer lighting, sky, SSAO, bloom, god rays, parallax, point-light shadow)
+and `gl_smoke_csm` (near/far cascades) in Chromium; any WebGL console error fails the test.
+Fixed on the way: G-buffer draws formed a framebuffer/texture feedback loop that WebGL rejects, and
+point-light cube shadows never darkened anything (non-linear depth compared with a linear distance).
+W2d implementation: [IBL, TAA, DoF and volumetric fog in the browser](en/tutorials/web-w2d-effects.md)
+([Deutsch](de/tutorials/web-w2d-effects.md)). `examples/web_effects` runs the checks of `gl_smoke_pbr`,
+`gl_smoke_taa`, `gl_smoke_dof` and `gl_smoke_volfog` in Chromium with native values. The IBL bake reads
+its source cubemap through a framebuffer on GLES/WebGL (`Texture` remembers its level-0 shape), the
+forward pipeline releases texture units after binding its target (feedback loop). Indirect GL calls
+through the loader table cost the same as direct calls (38 vs 37 ns in Chromium): no change needed.
+W2 is complete.
+W3a implementation: [web SDK](en/tutorials/web-w3-sdk.md) ([Deutsch](de/tutorials/web-w3-sdk.md)).
+An Emscripten build installs as the `FuhGLCore` CMake package (`FuhGLCore::web_platform`,
+`FuhGLCore::fuhglcore`, `fuhgl_add_web_executable()`, default page); native and web packages reject
+each other's consumers. `tests/package` is built in CI against the installed native package (Linux,
+Windows, macOS), the installed web SDK and a source checkout, and checked in Chromium. The guide
+documents browser/device limits; `tests/web/measure.mjs` records download size, startup and frame
+time of the reference scenes.
+W3b implementation (in FuhGlGraphics): `examples/web_demo` renders the G3 demo scene (deferred, TAA,
+IBL, CSM) in Chromium on the web SDK, pinned to a tested Core revision
+(`FUHGLGRAPHICS_FUHGLCORE_WEB_GIT_TAG`); move the pin to the merge commit once the web SDK is on
+`main`. `FUHGL_GL_API_FAMILY_W2A` in `loader.hpp` lets consumers detect `gl::Api`. W3 is complete.
 
 ## Priority and dependencies
 

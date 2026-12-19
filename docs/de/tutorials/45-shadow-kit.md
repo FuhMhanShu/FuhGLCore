@@ -44,7 +44,9 @@ penumbra-großer Filter), `vsm2D/Array` + `kSkMomentsFrag` (Chebyshev), `cubeSha
 nahe an den Splits über `blendFrac`), `shadowBiasSlope` + Normal-Offset-Helfer
 `shadowWorldPos` sowie `contactShadow` (Screen-Space-Raymarch gegen eine Szenen-Depth-Textur).
 Die Depth-Pässe sind fertige Programme: `kSkDepthVert + kSkDepthFrag` (hart) bzw.
-`kSkDepthVert + kSkMomentsFrag` (VSM-Momenten).
+`kSkDepthVert + kSkMomentsFrag` (VSM-Momenten). Würfel-Ziele (Punktlicht) nutzen
+`kSkCubeDepthVert + kSkCubeDepthFrag / kSkCubeMomentsFrag`: Sie speichern die lineare
+Lichtentfernung geteilt durch die Fernebene (`uLightPos`, `uShadowFar` setzen), wie `cubeShadow()` sie erwartet.
 
 ## 3. DeferredRenderer auf dem Kit (F46)
 

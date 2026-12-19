@@ -88,14 +88,15 @@ GlslVariant makeGlslVariant(std::string_view source, GlslTarget target) {
     const std::string_view head = source.substr(0, lineStart);
     const std::string_view body = lineEnd == std::string_view::npos ? std::string_view{} : source.substr(lineEnd);
 
-    if (target == GlslTarget::Glsl310Es) {
+    if (target == GlslTarget::Glsl310Es || target == GlslTarget::Glsl300Es) {
         // ES: layout(location) is legal, only the version and default precisions change. The precision
         // block is glued to the next source line so line numbers of compile errors stay the same.
+        // GLSL ES 3.00 (WebGL 2) knows the same sampler types, so both targets share the block.
         static constexpr const char* kPrecision =
             "precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; "
             "precision highp samplerCube; precision highp sampler2DArray; precision highp sampler2DShadow; "
             "precision highp samplerCubeShadow; precision highp sampler2DArrayShadow; ";
-        v.source = std::string(head) + "#version 310 es\n";
+        v.source = std::string(head) + (target == GlslTarget::Glsl300Es ? "#version 300 es\n" : "#version 310 es\n");
         std::string_view rest = body.empty() ? body : body.substr(1); // drop the '\n' after the version line
         const std::string_view nextLine = trim(rest.substr(0, rest.find('\n')));
         v.source += kPrecision;
@@ -132,6 +133,11 @@ GlslVariant makeGlslVariant(std::string_view source, GlslTarget target) {
 
 GlslTarget glslTargetFor(Version v) { return v.atLeast(3, 3) ? GlslTarget::Glsl330 : GlslTarget::Glsl140; }
 
+GlslTarget glslTargetFor(Api a) {
+    if (a.family == ApiFamily::DesktopGL) return glslTargetFor(a.version);
+    return a.version.atLeast(3, 1) ? GlslTarget::Glsl310Es : GlslTarget::Glsl300Es; // GLES 3.0 and WebGL 2
+}
+
 namespace {
 bool g_overrideInit = false;
 std::optional<GlslTarget> g_override;
@@ -144,6 +150,7 @@ void initOverrideFromEnv() {
     if (std::strcmp(e, "330") == 0) g_override = GlslTarget::Glsl330;
     else if (std::strcmp(e, "140") == 0) g_override = GlslTarget::Glsl140;
     else if (std::strcmp(e, "310es") == 0) g_override = GlslTarget::Glsl310Es;
+    else if (std::strcmp(e, "300es") == 0) g_override = GlslTarget::Glsl300Es;
 }
 } // namespace
 
@@ -155,7 +162,7 @@ void setGlslTargetOverride(std::optional<GlslTarget> target) {
 GlslTarget activeGlslTarget() {
     initOverrideFromEnv();
     if (g_override) return *g_override;
-    return glslTargetFor(version());
+    return glslTargetFor(api());
 }
 
 const char* glslTargetName(GlslTarget t) {
@@ -163,6 +170,7 @@ const char* glslTargetName(GlslTarget t) {
         case GlslTarget::Glsl330: return "330";
         case GlslTarget::Glsl140: return "140";
         case GlslTarget::Glsl310Es: return "310es";
+        case GlslTarget::Glsl300Es: return "300es";
     }
     return "330";
 }

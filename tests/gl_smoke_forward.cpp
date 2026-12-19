@@ -82,6 +82,8 @@ int main() {
     std::fprintf(stderr, "gl_smoke_forward: shadow darker=%d litFloorPx=%d\n", darker, lit);
     expect(lit > 500, "floor lit through ForwardRenderer");
     expect(darker > 150, "ForwardRenderer auto shadow pass darkens a blob");
+    // W2: an unreadable shadow map (e.g. LINEAR depth on GLES/WebGL) darkens the whole floor
+    expect(darker < lit / 4, "the shadow is a blob, not the whole floor");
 
     // fog: bright red fog color, high density -> far floor goes red
     renderer.setFog({1.f, 0.f, 0.f}, 0.3f);

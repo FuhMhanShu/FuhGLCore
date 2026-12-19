@@ -63,7 +63,30 @@ inline const char* effectName(Effect e) {
 /// (CSM additionally needs texture arrays, core since 3.0); GPU culling needs compute
 /// shaders (GL >= 4.3 or ARB_compute_shader); bindless needs GL_ARB_bindless_texture;
 /// LOD and heightmap terrain are CPU-side and always supported.
-inline bool effectSupported(Effect e, int glMajor, int glMinor, bool hasBindless, bool hasCompute) {
+/// @brief W2: true for effects that render into float colour targets (HDR post chain, G-buffer,
+/// IBL prefiltering). Shadow maps are depth-only and do not need them.
+inline bool effectNeedsFloatTargets(Effect e) {
+    switch (e) {
+        case Effect::Ssao:
+        case Effect::Ibl:
+        case Effect::Bloom:
+        case Effect::GodRays:
+        case Effect::Taa:
+        case Effect::Ssr:
+        case Effect::DoF:
+        case Effect::VolFog:
+        case Effect::ContactShadows:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/// @brief `hasFloatTargets` (W2): false on WebGL 2 / GLES 3.0 without GL_EXT_color_buffer_float;
+/// then every effectNeedsFloatTargets() effect is refused. Desktop GL >= 3.0 always has them.
+inline bool effectSupported(Effect e, int glMajor, int glMinor, bool hasBindless, bool hasCompute,
+                            bool hasFloatTargets = true) {
+    if (!hasFloatTargets && effectNeedsFloatTargets(e)) return false;
     switch (e) {
         case Effect::Shadows:
         case Effect::CsmShadows:
@@ -89,10 +112,37 @@ inline bool effectSupported(Effect e, int glMajor, int glMinor, bool hasBindless
     return false;
 }
 
+/// @brief W2: the capability tuple effect gating uses, derived from a DeviceInfo.
+/// GLES/WebGL >= 3.0 count as GL 3.3 for the shader-based effects (every embedded shader is
+/// tested as GLSL ES 3.00); GPU culling stays off on ES (its compute shader is GLSL 430) and
+/// float colour targets follow DeviceInfo::features.floatRenderTargets.
+struct EffectCaps {
+    int glMajor = 0, glMinor = 0;
+    bool bindless = false, compute = false, floatTargets = true;
+};
+
+inline EffectCaps effectCaps(const gl::DeviceInfo& info) {
+    EffectCaps c;
+    c.bindless = info.hasExtension("GL_ARB_bindless_texture");
+    if (!info.api.es()) {
+        c.glMajor = info.version.major;
+        c.glMinor = info.version.minor;
+        c.compute = info.features.compute;
+        return c;
+    }
+    if (info.api.version.atLeast(3, 0)) {
+        c.glMajor = 3;
+        c.glMinor = 3;
+    }
+    c.compute = false;
+    c.floatTargets = info.features.floatRenderTargets;
+    return c;
+}
+
 /// @brief Same mapping from a queried DeviceInfo (call with a current context).
 inline bool effectSupported(Effect e, const gl::DeviceInfo& info) {
-    return effectSupported(e, info.version.major, info.version.minor,
-                           info.hasExtension("GL_ARB_bindless_texture"), info.features.compute);
+    const EffectCaps c = effectCaps(info);
+    return effectSupported(e, c.glMajor, c.glMinor, c.bindless, c.compute, c.floatTargets);
 }
 
 /// @brief Prints a one-time-style warning that an effect was disabled because the GPU

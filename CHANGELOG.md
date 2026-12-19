@@ -9,6 +9,63 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- W2a GL module in the browser (experimental web target): the Emscripten window fills the GL loader
+  (`emscripten_webgl_get_proc_address`), the web library now contains the GL wrappers. New
+  `gl::ApiFamily`/`gl::Api`, `gl::parseApi()`, `gl::api()`, `featuresFor(Api, ...)`,
+  `apiFamilyName()`, `DeviceInfo::api`, Features `textureReadback`, `bufferMapping`, `polygonMode`,
+  `drawIndirect`, `baseVertex`; `GlslTarget::Glsl300Es` (`FUHGL_GLSL_TARGET=300es`) chosen
+  automatically for WebGL 2 / GLES 3.0. Example `examples/web_gl`, browser test `tests/web/gl-smoke.mjs`,
+  CI runs the whole GL suite with `300es`.
+- W2b render module in the browser: the web library builds the render module. `render::EffectCaps`,
+  `effectCaps(DeviceInfo)`, `effectNeedsFloatTargets()` and a `hasFloatTargets` argument for
+  `effectSupported()`; renderers and the post chain gate effects with them (WebGL 2 / GLES 3.0 count as
+  GL 3.3, HDR effects need float colour targets, GPU culling stays off on ES).
+  `render::shadowTextureFilter()`. Example `examples/web_forward`, browser test `tests/web/forward-smoke.mjs`.
+- W2c deferred renderer in the browser: example `examples/web_deferred` and browser test
+  `tests/web/deferred-smoke.mjs` (checks of `gl_smoke_deferred_fx` and `gl_smoke_csm`, fails on any
+  WebGL console error). Shadow kit: `kSkCubeDepthVert`, `kSkCubeDepthFrag`, `kSkCubeMomentsFrag`,
+  `ShadowTarget::setCubeDepthParams()`.
+- W2d IBL, TAA, depth of field and volumetric fog in the browser: example `examples/web_effects` and
+  browser test `tests/web/effects-smoke.mjs` (checks of `gl_smoke_pbr`, `gl_smoke_taa`, `gl_smoke_dof`,
+  `gl_smoke_volfog`, plus a measurement of indirect vs. direct GL calls). `Texture::width()`, `height()`,
+  `depth()`, `internalFormat()` report the level-0 shape given through the wrapper.
+
+- W3a web SDK: the Emscripten build installs as the `FuhGLCore` CMake package with
+  `FuhGLCore::web_platform`, `FuhGLCore::fuhglcore` (browser subset) and `fuhgl_add_web_executable()`
+  (`cmake/FuhGLCoreWeb.cmake`, default page `cmake/web/shell.html`). Native and web packages reject each
+  other's consumers. Package consumer `tests/package` (CI: native on Linux/Windows/macOS, web SDK,
+  source checkout), browser test `tests/web/consumer-smoke.mjs`, measurements `tests/web/measure.mjs`,
+  guide with browser/device limits.
+- Feature macro `FUHGL_GL_API_FAMILY_W2A` (`fuhgl/gl/loader.hpp`): downstream code can gate on
+  `gl::api()` instead of `gl::version()` (0.0 on GLES/WebGL) while still building against older Core.
+
+### Fixed
+
+- `Environment::createFromCubemap()` failed on GLES/WebGL: the source size came from
+  `glGetTexLevelParameteriv` and the faces from `glGetTexImage`. It now uses the shape recorded by
+  `Texture` and reads the faces through a framebuffer.
+- `ForwardPipeline` with its own target releases the 2D texture units first: a target texture still
+  bound to unit 0 formed a feedback loop, and WebGL dropped every draw.
+- `gl_smoke_shadow_kit` and `gl_smoke_deferred_kit` carry the `gl_context` label (they never ran in
+  CI and failed instead of skipping without a GL context).
+
+- `GL_MAX_ELEMENTS_VERTICES` / `GL_MAX_ELEMENTS_INDICES` had wrong enum values (0x8D6A/0x8D6B instead of
+  0x80E8/0x80E9); `DeviceInfo::limits.maxElements*` now report the real limits.
+- `Framebuffer::attachTexture()` silently did nothing without `glFramebufferTexture` (WebGL 2, GLES 3.0,
+  GL 3.1); 2D textures now fall back to `glFramebufferTexture2D`.
+- Shadow maps on GLES / WebGL: depth textures (and RGBA32F moments without
+  `OES_texture_float_linear`) used a LINEAR filter, which is incomplete there — every sample read 0 and
+  the whole scene was in shadow. They now use NEAREST on ES (the shaders filter with PCF).
+  `gl_smoke_forward` additionally checks that the shadow is a blob, not the whole floor.
+- Point-light cube shadows (`DeferredRenderer::enablePointShadow`, `CubeShadowMap`) never darkened
+  anything: the depth pass stored non-linear perspective depth, the lighting compared it with the
+  linear distance / far plane. Cube targets now write the linear distance (hard and VSM).
+  `gl_smoke_deferred_fx` checks that the point shadow darkens a blob.
+- `DeferredPipeline::renderGBuffer()` releases texture units 0..15 first: G-buffer textures left bound
+  from the previous frame formed a framebuffer/texture feedback loop, and WebGL dropped those draws.
+- `queryDeviceInfo()` no longer queries desktop-only enums (profile mask, compute/SSBO limits) on
+  GLES/WebGL contexts.
+
 - F57 render scene builder (`render/scene_builder.hpp`): fluent `render::SceneBuilder` API for declarative `SceneView` setup (camera, size, lights, items, fog, sun, shadows, environment, jitter, LOD); header-only, pure value type, backward compatible with manual `SceneView` filling. Feature macro `FUHGL_SCENE_BUILDER_F57`. Test: `test_scene_builder.cpp`.
 - F56 GLES context path (EGL backend): `WindowHints::api` (`GlApi::DesktopGL` default, `GlApi::Gles` for `EGL_OPENGL_ES_API`); context version via `EGL_CONTEXT_CLIENT_VERSION`, no profile mask on GLES. Feature macro `FUHGL_WINDOW_GLES_F56`. `profileFor(kind, GlApi::Gles)` in F54 produces a GLES Pi profile.
 - F55 framework entry point `fuhgl::App` (`app.hpp`, `src/app.cpp`): encapsulates window creation, event loop, delta-time, and swapBuffers into one `run()` call with `onUpdate`/`onRender` callbacks; auto-detects the platform (F54) and picks matching `WindowHints`; optional fixed delta time and FPS cap. Backward compatible — existing direct `Window` code is unaffected. Feature macro `FUHGL_APP_F55`. Example `examples/app_demo`, test `test_app.cpp`.

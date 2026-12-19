@@ -78,10 +78,16 @@ int main() {
         runTarget(fuhgl::gl::GlslTarget::Glsl310Es);
     else
         std::fprintf(stderr, "  SKIP: 310 es variant needs ARB_ES3_1_compatibility\n");
+    if (ver.atLeast(4, 3) || fuhgl::gl::hasExtension("GL_ARB_ES3_compatibility")) // W2: WebGL 2 dialect
+        runTarget(fuhgl::gl::GlslTarget::Glsl300Es);
+    else
+        std::fprintf(stderr, "  SKIP: 300 es variant needs ARB_ES3_compatibility\n");
 
     // automatic choice: no override -> GL >= 3.3 uses the untouched 330 source
     fuhgl::gl::setGlslTargetOverride(std::nullopt);
     expect(fuhgl::gl::activeGlslTarget() == fuhgl::gl::glslTargetFor(ver), "automatic target follows the context version");
+    expect(fuhgl::gl::api().family == fuhgl::gl::ApiFamily::DesktopGL && fuhgl::gl::api().version == ver,
+           "desktop context reports the desktop API family");
 
     std::fprintf(stderr, "gl_smoke_glsl_variants: %s\n", g_failures ? "FAILED" : "OK");
     return g_failures ? 1 : 0;

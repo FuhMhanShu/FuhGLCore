@@ -15,14 +15,15 @@
 namespace fuhgl::render {
 namespace {
 
-bool buildDepthMaterial(Material& mat, bool moments) {
+bool buildDepthMaterial(Material& mat, bool moments, bool cube) {
     if (!mat.create()) return false;
     Shader vs(Shader::Type::Vertex), fs(Shader::Type::Fragment);
-    if (!vs.compile(kSkDepthVert)) {
+    if (!vs.compile(cube ? kSkCubeDepthVert : kSkDepthVert)) {
         std::fprintf(stderr, "shadow_kit: depth VS: %s\n", vs.infoLog().c_str());
         return false;
     }
-    if (!fs.compile(moments ? kSkMomentsFrag : kSkDepthFrag)) {
+    const char* frag = cube ? (moments ? kSkCubeMomentsFrag : kSkCubeDepthFrag) : (moments ? kSkMomentsFrag : kSkDepthFrag);
+    if (!fs.compile(frag)) {
         std::fprintf(stderr, "shadow_kit: depth FS: %s\n", fs.infoLog().c_str());
         return false;
     }
@@ -47,6 +48,26 @@ void drawSceneDepth(const SceneView& scene, Program& p, const math::Mat4& vp) {
     }
 }
 
+} // namespace
+
+gl::GLint shadowTextureFilter(gl::GLint internalFormat, gl::Api api, bool floatLinear) {
+    if (!api.es()) return gl::GL_LINEAR;
+    const bool depth = internalFormat == gl::GL_DEPTH_COMPONENT24 || internalFormat == gl::GL_DEPTH_COMPONENT32F ||
+                       internalFormat == gl::GL_DEPTH_COMPONENT16 || internalFormat == gl::GL_DEPTH24_STENCIL8 ||
+                       internalFormat == gl::GL_DEPTH32F_STENCIL8;
+    if (depth) return gl::GL_NEAREST;
+    if (internalFormat == gl::GL_RGBA32F && !floatLinear) return gl::GL_NEAREST;
+    return gl::GL_LINEAR;
+}
+
+gl::GLint shadowTextureFilter(gl::GLint internalFormat) {
+    const gl::Api api = gl::api();
+    return shadowTextureFilter(internalFormat, api,
+                               api.es() && gl::hasExtension("GL_OES_texture_float_linear"));
+}
+
+namespace {
+
 void configureDepthTexture(Texture& tex, Texture::Target target, gl::GLint internalFormat,
                            int size, int layers) {
     tex.create(target);
@@ -55,8 +76,12 @@ void configureDepthTexture(Texture& tex, Texture::Target target, gl::GLint inter
         tex.texStorage3D(1, internalFormat, size, size, layers);
     else // Tex2D and Cube (glTexStorage2D on a cube target allocates all 6 faces)
         tex.texStorage2D(1, internalFormat, size, size);
-    tex.setParameteri(gl::GL_TEXTURE_MIN_FILTER, gl::GL_LINEAR); // HW 2x2 + shader PCF/PCSS/VSM
-    tex.setParameteri(gl::GL_TEXTURE_MAG_FILTER, gl::GL_LINEAR);
+    // HW 2x2 + shader PCF/PCSS/VSM. W2: GLES 3.0 / WebGL 2 cannot filter depth textures without
+    // compare mode, nor RGBA32F without OES_texture_float_linear — a LINEAR filter there makes the
+    // texture incomplete (every sample reads 0, the whole scene ends up in shadow).
+    const gl::GLint filter = shadowTextureFilter(internalFormat);
+    tex.setParameteri(gl::GL_TEXTURE_MIN_FILTER, filter);
+    tex.setParameteri(gl::GL_TEXTURE_MAG_FILTER, filter);
     tex.setParameteri(gl::GL_TEXTURE_WRAP_S, gl::GL_CLAMP_TO_EDGE);
     tex.setParameteri(gl::GL_TEXTURE_WRAP_T, gl::GL_CLAMP_TO_EDGE);
     if (target == Texture::Target::Cube)
@@ -95,7 +120,10 @@ struct Xorshift {
 
 } // namespace
 
-struct ShadowTarget::Impl {};
+struct ShadowTarget::Impl {
+    math::Vec3 cubeLightPos{0.f, 0.f, 0.f}; // W2c: linear cube depth parameters
+    float cubeFar = 100.f;
+};
 
 ShadowTarget::ShadowTarget() : impl_(std::make_unique<Impl>()) {}
 ShadowTarget::~ShadowTarget() = default;
@@ -130,8 +158,9 @@ bool ShadowTarget::create(ShadowTargetKind kind, int size, int layers, bool mome
     }
     Framebuffer::unbind();
 
-    if (!buildDepthMaterial(depthMaterial_, false)) return false;
-    if (moments_ && !buildDepthMaterial(momentsMaterial_, true)) return false;
+    const bool cube = kind_ == ShadowTargetKind::Cube;
+    if (!buildDepthMaterial(depthMaterial_, false, cube)) return false;
+    if (moments_ && !buildDepthMaterial(momentsMaterial_, true, cube)) return false;
     return true;
 }
 
@@ -159,6 +188,10 @@ void ShadowTarget::render(const SceneView& scene, const math::Mat4& vp, int laye
 
     Material& mat = moments_ ? momentsMaterial_ : depthMaterial_;
     mat.bind();
+    if (kind_ == ShadowTargetKind::Cube) {
+        mat.program().setUniform("uLightPos", impl_->cubeLightPos);
+        mat.program().setUniform("uShadowFar", impl_->cubeFar);
+    }
     drawSceneDepth(scene, mat.program(), vp);
 
     gl::cullFace(gl::Face::Back);
@@ -202,10 +235,16 @@ bool CubeShadowMap::create(int size, bool moments) {
     return target_.create(ShadowTargetKind::Cube, size, 6, moments);
 }
 
+void ShadowTarget::setCubeDepthParams(const math::Vec3& lightPos, float farPlane) {
+    impl_->cubeLightPos = lightPos;
+    impl_->cubeFar = farPlane;
+}
+
 void CubeShadowMap::render(const SceneView& scene, const Light& pointLight, float zNear, float zFar) {
     zNear_ = zNear;
     zFar_ = zFar > zNear ? zFar : zNear + 1.f;
     faceVPs_ = pointLightFaceVPs(pointLight.position, zNear_, zFar_);
+    target_.setCubeDepthParams(pointLight.position, zFar_);
     for (int f = 0; f < 6; ++f)
         target_.render(scene, faceVPs_[f], f);
 }

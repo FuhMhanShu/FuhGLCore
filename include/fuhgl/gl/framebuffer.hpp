@@ -44,6 +44,8 @@ public:
     /// @brief Attaches to GL_COLOR_ATTACHMENT0 + index (for MRT, e.g. deferred G-buffer).
     void attachTexture2D(unsigned int colorIndex, const Texture& texture, gl::GLint level = 0) const;
     /// @brief Attaches a whole texture (all layers) — array/cube/3D textures (glFramebufferTexture).
+    /// W2: without glFramebufferTexture (WebGL 2, GLES 3.0, GL 3.1) a 2D texture is attached with
+    /// glFramebufferTexture2D; layered targets then need attachTextureLayer().
     void attachTexture(Attachment attachment, const Texture& texture, gl::GLint level = 0) const;
     /// @brief Attaches one layer of an array/cube/3D texture (glFramebufferTextureLayer).
     void attachTextureLayer(Attachment attachment, const Texture& texture, gl::GLint level, gl::GLint layer) const;

@@ -111,7 +111,7 @@ public:
     void setAllEffects(bool on);
     /// @brief True when the current GPU can run this effect at all (pure mapping, F39).
     bool effectSupported(Effect e) const {
-        return render::effectSupported(e, glMajor_, glMinor_, hasBindless_, hasCompute_);
+        return render::effectSupported(e, glMajor_, glMinor_, hasBindless_, hasCompute_, hasFloatTargets_);
     }
 
     // --- shadows (same model as ForwardRenderer) ---------------------------------------
@@ -205,6 +205,7 @@ private:
     void gate(Effect e, bool& flag);
     int glMajor_ = 0, glMinor_ = 0;
     bool hasBindless_ = false, hasCompute_ = false;
+    bool hasFloatTargets_ = true; ///< W2: false on WebGL 2 / GLES 3.0 without EXT_color_buffer_float
     unsigned warnedMask_ = 0;   ///< effects already warned about (bit = Effect index)
     unsigned requestedMask_ = 0; ///< requested bits for effects without an own field
     int lastLodLevel_ = -1;     ///< F41: last selected LOD level (copied from SceneView)

@@ -48,6 +48,10 @@ int main() {
                               0, fuhgl::gl::GL_RGB8, 32, fuhgl::gl::GL_RGB, fuhgl::gl::GL_UNSIGNED_BYTE,
                               facePx.data());
 
+    // W2d: the wrapper remembers the level-0 shape (GLES/WebGL cannot query it)
+    expect(cube.width() == 32 && cube.height() == 32 && cube.internalFormat() == fuhgl::gl::GL_RGB8,
+           "Texture remembers the level-0 size and internal format");
+
     fuhgl::render::Environment env;
     if (!env.createFromCubemap(cube, 16, 32, 64)) {
         std::fprintf(stderr, "gl_smoke_pbr: environment bake failed\n");

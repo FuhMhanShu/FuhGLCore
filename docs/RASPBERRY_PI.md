@@ -1,6 +1,8 @@
 # FuhGLCore on the Raspberry Pi
 
 FuhGLCore builds and runs natively on Raspberry Pi 4 and 5 (ARM64, Mesa V3D driver).
+The Raspberry Pi 5 is the reference ARM device. Pi 4 support is kept but has **very low priority**
+(no dedicated work or acceptance planned; it may be dropped).
 This guide covers setup, automatic platform detection, the GLES path, cross-compiling,
 and performance tips. Everything here is backward compatible — desktop builds are
 unaffected.

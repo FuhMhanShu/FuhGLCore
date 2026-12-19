@@ -41,9 +41,13 @@ void Framebuffer::attachTexture2D(unsigned int colorIndex, const Texture& textur
                                            gl::GL_TEXTURE_2D, texture.id(), level);
 }
 void Framebuffer::attachTexture(Attachment attachment, const Texture& texture, gl::GLint level) const {
-    if (gl::functions().glFramebufferTexture)
-        gl::functions().glFramebufferTexture(gl::GL_FRAMEBUFFER, static_cast<gl::GLenum>(attachment),
-                                             texture.id(), level);
+    const auto& f = gl::functions();
+    if (f.glFramebufferTexture)
+        f.glFramebufferTexture(gl::GL_FRAMEBUFFER, static_cast<gl::GLenum>(attachment), texture.id(), level);
+    else if (texture.target() == Texture::Target::Tex2D && f.glFramebufferTexture2D)
+        // W2: WebGL 2 / GLES 3.0 / GL 3.1 have no glFramebufferTexture; a 2D texture attaches the same way
+        f.glFramebufferTexture2D(gl::GL_FRAMEBUFFER, static_cast<gl::GLenum>(attachment), gl::GL_TEXTURE_2D,
+                                 texture.id(), level);
 }
 void Framebuffer::attachTextureLayer(Attachment attachment, const Texture& texture, gl::GLint level, gl::GLint layer) const {
     if (gl::functions().glFramebufferTextureLayer)
