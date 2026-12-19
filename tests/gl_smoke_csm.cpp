@@ -101,6 +101,51 @@ int main() {
         std::fprintf(stderr, "gl_smoke_csm: renderer create failed\n");
         return 1;
     }
+    {   // diagnostics: the near view in a renderer that never had CSM, a big floor (needs
+        // clipping at the screen edges) vs a small one (fully on screen); pixels, depth, errors
+        auto& f = fuhgl::gl::functions();
+        while (f.glGetError() != 0) {}
+        fuhgl::render::ForwardRenderer probe;
+        probe.create(W, H);
+        probe.setAmbient({0.10f, 0.10f, 0.11f});
+        probe.setClearColor({0.f, 0.f, 1.f});
+        probe.addLight(fuhgl::render::Light::directional({0.55f, -1.f, 0.3f}, {1.f, 0.9f, 0.75f}, 1.5f));
+        fuhgl::render::Mesh big, small;
+        fuhgl::render::shapes::box(big, {8.f, 0.25f, 8.f}, {0.6f, 0.6f, 0.62f});
+        fuhgl::render::shapes::box(small, {1.5f, 0.25f, 1.5f}, {0.6f, 0.6f, 0.62f});
+        fuhgl::FirstPersonCamera pc;
+        pc.position = {0.f, 4.f, 8.f};
+        pc.pitch = -0.38f;
+        const int probeX[5] = {W / 2, W / 8, W - W / 8, W / 2, W / 2};
+        const int probeY[5] = {H / 8, H / 8, H / 8, H / 2, H * 5 / 8};
+        for (int variant = 0; variant < 3; ++variant) {
+            std::vector<fuhgl::render::DrawItem> it = {
+                {variant == 1 ? &small : &big, nullptr,
+                 fuhgl::math::translate({0.f, -0.25f, variant == 2 ? -6.f : 0.f})}};
+            probe.render(pc, it, W, H);
+            const unsigned err = f.glGetError();
+            std::vector<unsigned char> px(static_cast<size_t>(W) * H * 4, 0);
+            probe.target()->bind();
+            fuhgl::gl::readPixels(0, 0, W, H, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, px.data());
+            std::vector<float> depth(static_cast<size_t>(W) * H, -1.f);
+            fuhgl::gl::readPixels(0, 0, W, H, fuhgl::gl::GL_DEPTH_COMPONENT, fuhgl::gl::GL_FLOAT, depth.data());
+            const unsigned err2 = f.glGetError();
+            int lit = 0, clear = 0;
+            for (size_t i = 0; i < px.size(); i += 4) {
+                if (px[i] > 100) ++lit;
+                if (px[i] == 0 && px[i + 1] == 0 && px[i + 2] == 255) ++clear;
+            }
+            std::fprintf(stderr, "gl_smoke_csm: probe %s: lit=%d clear=%d err=0x%x/0x%x\n",
+                         variant == 0 ? "big" : variant == 1 ? "small" : "big-back", lit, clear, err, err2);
+            for (int p = 0; p < 5; ++p) {
+                const size_t i = static_cast<size_t>(probeY[p]) * W + probeX[p];
+                std::fprintf(stderr, "gl_smoke_csm:   px(%d,%d) rgb=%d,%d,%d depth=%.4f\n", probeX[p], probeY[p],
+                             px[i * 4], px[i * 4 + 1], px[i * 4 + 2], depth[i]);
+            }
+            brightnessMap(variant == 0 ? "probe big" : variant == 1 ? "probe small" : "probe big-back", px, W, H);
+        }
+        fuhgl::Framebuffer::unbind();
+    }
     renderer.enableCsmShadows(1024, 4);
     renderer.setShadowZRange(0.5f, 120.f);
     renderer.setShadowSceneBounds({0.f, 0.5f, 0.f}, 12.f);
