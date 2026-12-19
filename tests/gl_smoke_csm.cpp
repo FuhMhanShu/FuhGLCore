@@ -110,18 +110,31 @@ int main() {
         probe.setAmbient({0.10f, 0.10f, 0.11f});
         probe.setClearColor({0.f, 0.f, 1.f});
         probe.addLight(fuhgl::render::Light::directional({0.55f, -1.f, 0.3f}, {1.f, 0.9f, 0.75f}, 1.5f));
-        fuhgl::render::Mesh big, small;
+        fuhgl::render::Mesh big, small, tile2, tile1;
         fuhgl::render::shapes::box(big, {8.f, 0.25f, 8.f}, {0.6f, 0.6f, 0.62f});
         fuhgl::render::shapes::box(small, {1.5f, 0.25f, 1.5f}, {0.6f, 0.6f, 0.62f});
+        fuhgl::render::shapes::box(tile2, {2.f, 0.25f, 2.f}, {0.6f, 0.6f, 0.62f});
+        fuhgl::render::shapes::box(tile1, {1.f, 0.25f, 1.f}, {0.6f, 0.6f, 0.62f});
+        static const char* kVariant[6] = {"big", "small", "big-back", "big-z6", "tiles4", "tiles8"};
         fuhgl::FirstPersonCamera pc;
         pc.position = {0.f, 4.f, 8.f};
         pc.pitch = -0.38f;
         const int probeX[5] = {W / 2, W / 8, W - W / 8, W / 2, W / 2};
         const int probeY[5] = {H / 8, H / 8, H / 8, H / 2, H * 5 / 8};
-        for (int variant = 0; variant < 3; ++variant) {
-            std::vector<fuhgl::render::DrawItem> it = {
-                {variant == 1 ? &small : &big, nullptr,
-                 fuhgl::math::translate({0.f, -0.25f, variant == 2 ? -6.f : 0.f})}};
+        for (int variant = 0; variant < 6; ++variant) {
+            std::vector<fuhgl::render::DrawItem> it;
+            if (variant < 4) {
+                const float dz = variant == 2 ? -6.f : variant == 3 ? -2.f : 0.f;
+                it.push_back({variant == 1 ? &small : &big, nullptr, fuhgl::math::translate({0.f, -0.25f, dz})});
+            } else { // the same 16x16 floor as 4x4 or 8x8 tiles
+                const int n = variant == 4 ? 4 : 8;
+                const float size = 16.f / static_cast<float>(n);
+                for (int tz = 0; tz < n; ++tz)
+                    for (int tx = 0; tx < n; ++tx)
+                        it.push_back({variant == 4 ? &tile2 : &tile1, nullptr,
+                                      fuhgl::math::translate({-8.f + size * (tx + 0.5f), -0.25f,
+                                                              -8.f + size * (tz + 0.5f)})});
+            }
             probe.render(pc, it, W, H);
             const unsigned err = f.glGetError();
             std::vector<unsigned char> px(static_cast<size_t>(W) * H * 4, 0);
@@ -136,13 +149,13 @@ int main() {
                 if (px[i] == 0 && px[i + 1] == 0 && px[i + 2] == 255) ++clear;
             }
             std::fprintf(stderr, "gl_smoke_csm: probe %s: lit=%d clear=%d err=0x%x/0x%x\n",
-                         variant == 0 ? "big" : variant == 1 ? "small" : "big-back", lit, clear, err, err2);
+                         kVariant[variant], lit, clear, err, err2);
             for (int p = 0; p < 5; ++p) {
                 const size_t i = static_cast<size_t>(probeY[p]) * W + probeX[p];
                 std::fprintf(stderr, "gl_smoke_csm:   px(%d,%d) rgb=%d,%d,%d depth=%.4f\n", probeX[p], probeY[p],
                              px[i * 4], px[i * 4 + 1], px[i * 4 + 2], depth[i]);
             }
-            brightnessMap(variant == 0 ? "probe big" : variant == 1 ? "probe small" : "probe big-back", px, W, H);
+            brightnessMap(kVariant[variant], px, W, H);
         }
         fuhgl::Framebuffer::unbind();
     }
@@ -156,13 +169,19 @@ int main() {
                renderer.cascadeShadowMap()->cascadeCount() == 4,
            "CSM created with 4 cascades");
 
-    fuhgl::render::Mesh floorMesh, caster;
-    fuhgl::render::shapes::box(floorMesh, {8.f, 0.25f, 8.f}, {0.6f, 0.6f, 0.62f});
+    // The 16x16 floor is built from 8x8 tiles: the Apple Software Renderer drops whole triangles
+    // of one big floor quad that reach far past the screen edges in the near view (no CSM needed
+    // to see it, see the probe above); small tiles keep every triangle close to the viewport.
+    fuhgl::render::Mesh floorTile, caster;
+    fuhgl::render::shapes::box(floorTile, {1.f, 0.25f, 1.f}, {0.6f, 0.6f, 0.62f});
     fuhgl::render::shapes::box(caster, {0.7f, 1.4f, 0.7f}, {0.9f, 0.35f, 0.25f});
-    std::vector<fuhgl::render::DrawItem> items = {
-        {&floorMesh, nullptr, fuhgl::math::translate({0.f, -0.25f, 0.f})},
-        {&caster, nullptr, fuhgl::math::translate({-0.5f, 1.4f, 0.2f})},
-    };
+    std::vector<fuhgl::render::DrawItem> items;
+    for (int tz = 0; tz < 8; ++tz)
+        for (int tx = 0; tx < 8; ++tx)
+            items.push_back({&floorTile, nullptr,
+                             fuhgl::math::translate({-7.f + 2.f * static_cast<float>(tx), -0.25f,
+                                                     -7.f + 2.f * static_cast<float>(tz)})});
+    items.push_back({&caster, nullptr, fuhgl::math::translate({-0.5f, 1.4f, 0.2f})});
 
     fuhgl::FirstPersonCamera cam;
 
