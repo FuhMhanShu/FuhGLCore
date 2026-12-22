@@ -7,9 +7,35 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <utility>
 
 using namespace fuhgl;
 using namespace fuhgl::render;
+
+namespace {
+// A directed edge used twice means two neighbours wound in opposite directions: one of
+// them is culled and shows as a hole.
+int reversedEdges(const MeshData& mesh) {
+    std::map<std::pair<unsigned, unsigned>, int> edges;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+        for (size_t k = 0; k < 3; ++k) ++edges[{mesh.indices[i + k], mesh.indices[i + (k + 1) % 3]}];
+    int count = 0;
+    for (const auto& edge : edges) count += edge.second > 1 ? 1 : 0;
+    return count;
+}
+// Signed volume: positive when the triangles face outwards.
+float signedVolume(const MeshData& mesh) {
+    const auto at = [&](unsigned i) {
+        const float* p = mesh.vertices.data() + i * MeshData::kFloatsPerVertex;
+        return math::Vec3{p[0], p[1], p[2]};
+    };
+    float volume = 0.f;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+        volume += math::dot(at(mesh.indices[i]), math::cross(at(mesh.indices[i + 1]), at(mesh.indices[i + 2]))) / 6.f;
+    return volume;
+}
+} // namespace
 
 void runSolidTests() {
     // --- primitives: inside() + aabb ---
@@ -151,6 +177,22 @@ void runSolidTests() {
         planarOk = planarOk && std::fabs(p[9] - uExp) < 1e-5f && std::fabs(p[10] - vExp) < 1e-5f;
     }
     CHECK(planarOk);
+
+    // --- consistent winding for thin parts and cuts into round bodies ---
+    {
+        const auto slit = translated(makeCube({0.14f, 0.03f, 0.1f}), {0.f, 0.02f, -0.18f});
+        const SolidPtr bodies[] = {
+            translated(makeCylinder(0.09f, 0.8f), {-0.13f, 0.4f, 0.f}) |
+                translated(makeCylinder(0.09f, 0.8f), {0.13f, 0.4f, 0.f}) |
+                translated(makeCube({0.27f, 0.33f, 0.16f}), {0.f, 1.1f, 0.f}),
+            makeSphere(0.2f) - slit, makeCylinder(0.17f, 0.36f) - slit, makeCylinder(0.05f, 1.f), makeTorus(0.8f, 0.05f)};
+        for (const auto& body : bodies)
+            for (int resolution : {8, 10, 12, 16, 20, 24, 48}) {
+                const MeshData mesh = body->buildMeshData(resolution);
+                CHECK(reversedEdges(mesh) == 0);
+                CHECK(mesh.indices.empty() || signedVolume(mesh) > 0.f);
+            }
+    }
 
     // --- procedural textures ---
     const auto chk = procedural::checker(8, 8, 4, {1,0,0}, {0,0,1});

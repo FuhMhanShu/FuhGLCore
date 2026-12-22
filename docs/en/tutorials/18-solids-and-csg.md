@@ -68,7 +68,7 @@ All rendered headless in CI by `examples/solids --screenshot ... --csg <mode>`:
 `buildMeshData(resolution)` samples the `inside()` field on a voxel grid
 (`resolution` cells along the longest AABB edge) and extracts the iso-surface with
 **marching tetrahedra** (each voxel split into 6 tets; 1/3-inside cases → 1 triangle,
-2-inside → quad = 2 triangles; winding is fixed against the field gradient, vertex
+2-inside → quad = 2 triangles; winding is fixed per tet from its inside to its outside corners, vertex
 normals are accumulated face normals). Vertices are shared across cells via an
 edge map. UVs default to planar (XZ) — see the next section for the mapping modes.
 Fully CPU-side and unit-testable without a GL context.

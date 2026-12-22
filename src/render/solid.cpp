@@ -135,7 +135,6 @@ struct Grid {
     float cell = 1.f;
     math::Vec3 origin{};
     std::vector<float> f;     // (nx*ny*nz) field: -1 inside, +1 outside
-    std::vector<math::Vec3> grad;
     int idx(int x, int y, int z) const { return x + nx * (y + ny * z); }
     math::Vec3 pos(int x, int y, int z) const {
         return {origin.x + x * cell, origin.y + y * cell, origin.z + z * cell};
@@ -155,24 +154,10 @@ Grid sampleField(const Solid& solid, int resolution) {
     g.nz = std::max(2, static_cast<int>(std::ceil(ext.z / g.cell)) + 2);
     const size_t n = static_cast<size_t>(g.nx) * g.ny * g.nz;
     g.f.assign(n, 1.f);
-    g.grad.assign(n, math::Vec3{0.f, 0.f, 1.f});
     for (int z = 0; z < g.nz; ++z)
         for (int y = 0; y < g.ny; ++y)
             for (int x = 0; x < g.nx; ++x)
                 g.f[g.idx(x, y, z)] = solid.inside(g.pos(x, y, z)) ? -1.f : 1.f;
-    // gradient via central differences (outward: f rises from -1 to +1)
-    for (int z = 0; z < g.nz; ++z)
-        for (int y = 0; y < g.ny; ++y)
-            for (int x = 0; x < g.nx; ++x) {
-                const int xm = std::max(0, x - 1), xp = std::min(g.nx - 1, x + 1);
-                const int ym = std::max(0, y - 1), yp = std::min(g.ny - 1, y + 1);
-                const int zm = std::max(0, z - 1), zp = std::min(g.nz - 1, z + 1);
-                const float inv = 0.5f / g.cell;
-                g.grad[g.idx(x, y, z)] = {
-                    (g.f[g.idx(xp, y, z)] - g.f[g.idx(xm, y, z)]) * inv,
-                    (g.f[g.idx(x, yp, z)] - g.f[g.idx(x, ym, z)]) * inv,
-                    (g.f[g.idx(x, y, zp)] - g.f[g.idx(x, y, zm)]) * inv};
-            }
     return g;
 }
 
@@ -240,14 +225,14 @@ MeshData Solid::buildMeshData(int resolution, const math::Vec3& color, SolidUv u
     };
 
     auto emitTri = [&](unsigned int a, unsigned int b, unsigned int c,
-                       const math::Vec3& gradHint) {
+                       const math::Vec3& outward) {
         float* pa = out.vertices.data() + a * MeshData::kFloatsPerVertex;
         float* pb = out.vertices.data() + b * MeshData::kFloatsPerVertex;
         float* pc = out.vertices.data() + c * MeshData::kFloatsPerVertex;
         const math::Vec3 e1{pb[0]-pa[0], pb[1]-pa[1], pb[2]-pa[2]};
         const math::Vec3 e2{pc[0]-pa[0], pc[1]-pa[1], pc[2]-pa[2]};
         math::Vec3 n = math::cross(e1, e2);
-        if (math::dot(n, gradHint) < 0.f) { std::swap(b, c); std::swap(pb, pc); n = -n; }
+        if (math::dot(n, outward) < 0.f) { std::swap(b, c); std::swap(pb, pc); n = -n; }
         normalAccum[a] += n;
         normalAccum[b] += n;
         normalAccum[c] += n;
@@ -279,8 +264,17 @@ MeshData Solid::buildMeshData(int resolution, const math::Vec3& color, SolidUv u
                         else { if (firstOut < 0) firstOut = i; else secondOut = i; }
                     }
                     if (insideCount == 0 || insideCount == 4) continue;
-                    const math::Vec3 gradHint = (g.grad[gc[v[0]]] + g.grad[gc[v[1]]] +
-                                                 g.grad[gc[v[2]]] + g.grad[gc[v[3]]]) * 0.25f;
+                    // Outward direction of this tet: from its inside to its outside corners. It always
+                    // agrees with the linear field in the tet, so neighbours get consistent winding.
+                    // (A central-difference gradient vanishes at parts about one cell thin.)
+                    math::Vec3 sumIn{}, sumOut{};
+                    for (int i = 0; i < 4; ++i) {
+                        const int* c = corner[v[i]];
+                        const math::Vec3 q{static_cast<float>(c[0]), static_cast<float>(c[1]), static_cast<float>(c[2])};
+                        if (in[i]) sumIn += q; else sumOut += q;
+                    }
+                    const math::Vec3 outward = sumOut / static_cast<float>(4 - insideCount) -
+                                               sumIn / static_cast<float>(insideCount);
                     const auto edgeVert = [&](int a, int b) {
                         return emitVertex(gc[v[a]], gc[v[b]], fv[a], fv[b]);
                     };
@@ -290,7 +284,7 @@ MeshData Solid::buildMeshData(int resolution, const math::Vec3& color, SolidUv u
                         int others[3], no = 0;
                         for (int i = 0; i < 4; ++i) if (i != lone) others[no++] = i;
                         emitTri(edgeVert(lone, others[0]), edgeVert(lone, others[1]),
-                                edgeVert(lone, others[2]), gradHint);
+                                edgeVert(lone, others[2]), outward);
                     } else {
                         // 2 inside (firstIn, secondIn), 2 outside (firstOut, secondOut):
                         // quad in cyclic order (i,k),(j,k),(j,l),(i,l) -> 2 triangles
@@ -298,8 +292,8 @@ MeshData Solid::buildMeshData(int resolution, const math::Vec3& color, SolidUv u
                         const unsigned int q1 = edgeVert(secondIn, firstOut);
                         const unsigned int q2 = edgeVert(secondIn, secondOut);
                         const unsigned int q3 = edgeVert(firstIn, secondOut);
-                        emitTri(q0, q1, q2, gradHint);
-                        emitTri(q0, q2, q3, gradHint);
+                        emitTri(q0, q1, q2, outward);
+                        emitTri(q0, q2, q3, outward);
                     }
                 }
             }

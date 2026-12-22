@@ -70,7 +70,7 @@ Alle headless in der CI von `examples/solids --screenshot ... --csg <modus>` ger
 `buildMeshData(resolution)` tastet das `inside()`-Feld auf einem Voxel-Gitter ab
 (`resolution` Zellen entlang der längsten AABB-Kante) und extrahiert die Iso-Fläche per
 **Marching Tetrahedra** (jeder Voxel in 6 Tets zerlegt; 1/3-inside-Fälle → 1 Dreieck,
-2-inside → Quad = 2 Dreiecke; Winding gegen den Feldgradienten fixiert, Vertex-Normalen sind
+2-inside → Quad = 2 Dreiecke; Winding je Tetraeder von den inneren zu den äußeren Ecken fixiert, Vertex-Normalen sind
 akkumulierte Face-Normalen). Vertices werden über eine Kanten-Map zwischen Zellen geteilt.
 UVs sind default-planar (XZ) — siehe nächster Abschnitt zu den Mapping-Modi.
 Vollständig CPU-seitig und ohne GL-Kontext unit-testbar.
