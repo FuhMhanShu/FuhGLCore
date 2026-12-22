@@ -41,6 +41,10 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Fixed
 
+- `render::Solid::buildMeshData()`/`buildMesh()`: triangles of parts about one cell thin and of cuts into
+  round bodies could be wound backwards and showed as holes with back-face culling. The winding now comes
+  from the inside and outside corners of each tetrahedron. Vertex positions, UVs and triangle counts are
+  unchanged; vertex normals change where triangles were reversed.
 - `Environment::createFromCubemap()` failed on GLES/WebGL: the source size came from
   `glGetTexLevelParameteriv` and the faces from `glGetTexImage`. It now uses the shape recorded by
   `Texture` and reads the faces through a framebuffer.
