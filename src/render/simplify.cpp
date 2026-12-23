@@ -494,12 +494,37 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
     std::vector<unsigned> vWedges;
     double worst = 0.0;
 
-    while (live > target && !heap.empty()) {
+    // A collapse can be refused (flip, link) now and be fine after its surroundings changed, or be
+    // fine in the other direction. With preserveDetail such leftovers get further passes.
+    int passes = detail ? 4 : 0;
+    bool progress = false;
+    auto refill = [&]() {
+        if (passes == 0 || !progress) return false;
+        --passes;
+        progress = false;
+        heap = {};
+        for (const Tri& tr : tris) {
+            if (!tr.alive) continue;
+            for (int k = 0; k < 3; ++k) {
+                const int a = tr.p[k], b = tr.p[(k + 1) % 3];
+                // both directions; an edge of two triangles comes up twice with a, b swapped
+                if (allowed(a, b)) heap.push({totalCost(a, b), a, b, ver[a], ver[b]});
+                if (border[a] && border[b] && allowed(b, a))
+                    heap.push({totalCost(b, a), b, a, ver[b], ver[a]});
+            }
+        }
+        return !heap.empty();
+    };
+
+    while (live > target) {
+        if (heap.empty() || (maxErr2 > 0 && heap.top().cost > maxErr2)) {
+            if (refill()) continue;
+            break;
+        }
         const Cand c = heap.top();
         heap.pop();
         const int u = c.u, v = c.v;
         if (!alive[u] || !alive[v] || c.vu != ver[u] || c.vv != ver[v]) continue;
-        if (maxErr2 > 0 && c.cost > maxErr2) break;
         if (!allowed(u, v)) continue;
 
         // link condition: common neighbours == opposite vertices of the shared triangles
@@ -546,6 +571,7 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
         }
         if (!ok) continue;
 
+        progress = true;
         worst = std::max(worst, detail ? cost(u, v) : c.cost);
 
         // wedge remap: u-corner wedge -> v-corner wedge of a dying triangle
