@@ -236,4 +236,5 @@ see [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+[PolyForm Noncommercial 1.0.0](LICENSE): free for private individuals, schools and other noncommercial use.
+Commercial use requires a paid license. Details: [LICENSING.md](LICENSING.md).

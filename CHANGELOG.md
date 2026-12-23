@@ -7,6 +7,12 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed (license)
+
+- License changed from MIT to PolyForm Noncommercial 1.0.0: free for private, educational and other
+  noncommercial use, paid license for commercial use. Earlier revisions keep their license. See
+  [LICENSING.md](LICENSING.md).
+
 ### Added
 
 - `render::reduceMesh()` and `SimplifyOptions::preserveDetail` (`render/simplify.hpp`): fewer
