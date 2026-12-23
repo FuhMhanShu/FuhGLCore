@@ -173,13 +173,15 @@ double weldEps(const MeshData& m, float rel) {
     return std::max(diag * std::max(static_cast<double>(rel), 1e-9), 1e-12);
 }
 
-MeshData compact(const MeshData& in, const std::vector<unsigned int>& corners) {
+MeshData compact(const MeshData& in, const std::vector<unsigned int>& corners,
+                 std::vector<unsigned int>* sources = nullptr) {
     MeshData out;
     std::vector<int> remap(in.vertexCount(), -1);
     out.indices.reserve(corners.size());
     for (unsigned w : corners) {
         if (remap[w] < 0) {
             remap[w] = static_cast<int>(out.vertexCount());
+            if (sources) sources->push_back(w);
             out.vertices.insert(out.vertices.end(), in.vertices.begin() + w * kF,
                                 in.vertices.begin() + (w + 1) * kF);
         }
@@ -206,6 +208,25 @@ float attribDist(const MeshData& m, unsigned a, unsigned b) {
     return s;
 }
 
+/// Splits position ids whose vertices drift apart in another frame of the same animation.
+void splitMoving(const MeshData& frame, double eps, std::vector<int>& id, std::vector<D3>& pos) {
+    struct Point { D3 at; int id; };
+    std::vector<std::vector<Point>> seen(pos.size()); // per old id: positions in this frame
+    for (std::size_t v = 0; v < id.size(); ++v) {
+        const D3 p = vpos(frame, v);
+        auto& points = seen[static_cast<std::size_t>(id[v])];
+        int found = -1;
+        for (const Point& q : points)
+            if (len(q.at - p) <= 2 * eps) { found = q.id; break; }
+        if (found < 0) {
+            found = id[v];
+            if (!points.empty()) { found = static_cast<int>(pos.size()); pos.push_back(D3(pos[static_cast<std::size_t>(id[v])])); }
+            points.push_back({p, found});
+        }
+        id[v] = found;
+    }
+}
+
 } // namespace
 
 std::size_t triangleCount(const MeshData& data) {
@@ -216,7 +237,10 @@ std::size_t triangleCount(const MeshData& data) {
 // QEM half-edge collapse
 // ------------------------------------------------------------------------------------
 
-MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifyStats* stats) {
+namespace {
+/// simplifyMesh() with optional further frames (same topology) and the kept input vertices.
+MeshData simplify(const MeshData& in, const SimplifyOptions& opt, SimplifyStats* stats,
+                  const std::vector<MeshData>* frames, std::vector<unsigned int>* sources) {
     struct Tri {
         int p[3];
         unsigned w[3];
@@ -228,7 +252,10 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
 
     const std::vector<unsigned int> idx = indexView(in);
     std::vector<D3> pos;
-    const std::vector<int> pid = weldPositions(in, weldEps(in, opt.weldEpsilon), pos);
+    std::vector<int> pid = weldPositions(in, weldEps(in, opt.weldEpsilon), pos);
+    if (frames)
+        for (std::size_t f = 1; f < frames->size(); ++f)
+            splitMoving((*frames)[f], weldEps(in, opt.weldEpsilon), pid, pos);
     const int np = static_cast<int>(pos.size());
 
     // triangles on welded positions (degenerate ones dropped)
@@ -647,12 +674,45 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
     corners.reserve(live * 3);
     for (const Tri& tr : tris)
         if (tr.alive) { corners.push_back(tr.w[0]); corners.push_back(tr.w[1]); corners.push_back(tr.w[2]); }
-    MeshData out = compact(in, corners);
+    MeshData out = compact(in, corners, sources);
 
     st.trianglesOut = out.indices.size() / 3;
     st.verticesOut = out.vertexCount();
     st.maxError = static_cast<float>(std::sqrt(worst));
     if (stats) *stats = st;
+    return out;
+}
+
+} // namespace
+
+MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifyStats* stats) {
+    return simplify(in, opt, stats, nullptr, nullptr);
+}
+
+std::vector<MeshData> simplifyFrames(const std::vector<MeshData>& frames, const SimplifyOptions& opt,
+                                     SimplifyStats* stats) {
+    std::vector<MeshData> out;
+    if (frames.empty()) { if (stats) *stats = {}; return out; }
+    out.reserve(frames.size());
+    const bool shared = std::all_of(frames.begin() + 1, frames.end(), [&](const MeshData& f) {
+        return f.vertices.size() == frames[0].vertices.size() && f.indices == frames[0].indices;
+    });
+    if (!shared) {
+        for (std::size_t f = 0; f < frames.size(); ++f)
+            out.push_back(simplifyMesh(frames[f], opt, f == 0 ? stats : nullptr));
+        return out;
+    }
+    std::vector<unsigned int> sources;
+    out.push_back(simplify(frames[0], opt, stats, &frames, &sources));
+    for (std::size_t f = 1; f < frames.size(); ++f) {
+        MeshData m;
+        m.indices = out[0].indices;
+        m.vertices.reserve(sources.size() * kF);
+        for (unsigned v : sources)
+            m.vertices.insert(m.vertices.end(), frames[f].vertices.begin() + v * kF,
+                              frames[f].vertices.begin() + (v + 1) * kF);
+        out.push_back(std::move(m));
+    }
     return out;
 }
 

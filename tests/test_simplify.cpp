@@ -10,6 +10,7 @@
 #include <fuhgl/render/simplify.hpp>
 #include <fuhgl/render/terrain.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -238,6 +239,44 @@ void runSimplifyTests() {
         // the same as loose triangles, and harmless edge cases
         CHECK(render::triangleCount(render::reduceMesh(render::flatShaded(cube, false))) <= 16);
         CHECK(render::triangleCount(render::reduceMesh(MeshData{})) == 0);
+    }
+    // simplifyFrames: same vertices in every frame; parts that move apart are never joined
+    {
+        MeshData lower = uvSphere(24, 12, 1.f);
+        const std::size_t half = lower.vertexCount();
+        MeshData first = lower, second = lower;
+        for (int f = 0; f < 2; ++f) { // a second sphere at the same place that lifts off in frame 1
+            MeshData& m = f == 0 ? first : second;
+            for (std::size_t v = 0; v < half; ++v) {
+                std::vector<float> p(lower.vertices.begin() + v * kF, lower.vertices.begin() + (v + 1) * kF);
+                if (f == 1) p[1] += 5.f;
+                m.vertices.insert(m.vertices.end(), p.begin(), p.end());
+            }
+            for (std::size_t i = 0; i < lower.indices.size(); ++i)
+                m.indices.push_back(lower.indices[i] + static_cast<unsigned>(half));
+        }
+        render::SimplifyOptions o;
+        o.targetRatio = 0.25f;
+        o.preserveDetail = 1.f;
+        render::SimplifyStats st;
+        const auto frames = render::simplifyFrames({first, second}, o, &st);
+        CHECK(frames.size() == 2);
+        CHECK(st.trianglesOut * 3 < st.trianglesIn);
+        CHECK(frames[0].indices == frames[1].indices);
+        CHECK(frames[0].vertexCount() == frames[1].vertexCount());
+        for (std::size_t t = 0; t + 2 < frames[1].indices.size(); t += 3) { // no triangle spans both spheres
+            float lo = 1e9f, hi = -1e9f;
+            for (int k = 0; k < 3; ++k) {
+                const float y = px(frames[1], frames[1].indices[t + k], 1);
+                lo = std::min(lo, y); hi = std::max(hi, y);
+            }
+            CHECK(hi < 2.f || lo > 2.f);
+        }
+        // different topology: each frame on its own; no frames: nothing
+        const auto mixed = render::simplifyFrames({first, lower}, o);
+        CHECK(mixed.size() == 2);
+        CHECK(render::triangleCount(mixed[1]) < render::triangleCount(lower));
+        CHECK(render::simplifyFrames({}, o).empty());
     }
     // non-indexed input works too
     {

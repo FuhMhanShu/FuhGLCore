@@ -63,6 +63,14 @@ struct SimplifyStats {
 MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt = {},
                       SimplifyStats* stats = nullptr);
 
+/// @brief simplifyMesh() for the frames of one vertex animation: decides on the first frame and
+/// removes the same vertices everywhere, so nothing flickers and the cost is that of one mesh.
+/// Vertices only count as one point when they coincide in every frame (a closed lid does not
+/// grow onto its box). Frames that do not share vertex count and indices are simplified one by one.
+/// `stats` describes the first frame.
+std::vector<MeshData> simplifyFrames(const std::vector<MeshData>& frames, const SimplifyOptions& opt = {},
+                                     SimplifyStats* stats = nullptr);
+
 /// @brief Options for reduceMesh().
 struct ReduceOptions {
     /// Allowed change relative to the bounding-box diagonal (0.001 = 1 mm on a 1 m object).
