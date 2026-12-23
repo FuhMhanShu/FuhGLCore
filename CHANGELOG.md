@@ -9,6 +9,9 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- `render::sculpt` (`render/sculpt.hpp`): organic CSG models (smooth union and cut, ellipsoid,
+  tapered capsule, rounded box) with one colour and joint per shape, meshed with surface nets and
+  posed by linear blend skinning; pure CPU.
 - W2a GL module in the browser (experimental web target): the Emscripten window fills the GL loader
   (`emscripten_webgl_get_proc_address`), the web library now contains the GL wrappers. New
   `gl::ApiFamily`/`gl::Api`, `gl::parseApi()`, `gl::api()`, `featuresFor(Api, ...)`,

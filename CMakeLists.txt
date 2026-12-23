@@ -19,7 +19,7 @@ if(EMSCRIPTEN)
         src/render/graph.cpp src/render/light.cpp src/render/shadow.cpp src/render/shadow_kit.cpp
         src/render/forward_renderer.cpp src/render/deferred_renderer.cpp src/render/forward.cpp
         src/render/deferred.cpp src/render/procedural.cpp src/render/terrain.cpp src/render/lod.cpp
-        src/render/simplify.cpp src/render/post_chain.cpp src/render/solid.cpp src/render/text.cpp
+        src/render/simplify.cpp src/render/post_chain.cpp src/render/solid.cpp src/render/sculpt.cpp src/render/text.cpp
         src/render/wireframe.cpp)
     add_library(FuhGLCore::web_platform ALIAS fuhglwebplatform)
     include(GNUInstallDirs)
@@ -115,6 +115,7 @@ add_library(fuhglcore STATIC
     src/render/simplify.cpp
     src/render/post_chain.cpp
     src/render/solid.cpp
+    src/render/sculpt.cpp
     src/render/text.cpp
     src/render/wireframe.cpp
 )

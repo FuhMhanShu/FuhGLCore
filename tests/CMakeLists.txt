@@ -257,3 +257,8 @@ if(UNIX AND NOT APPLE AND NOT FUHGL_LINUX_BACKEND STREQUAL "EGL")
     add_test(NAME window_x11_drop COMMAND fuhgl_window_x11_drop)
     set_tests_properties(window_x11_drop PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+# Sculpted CSG models with skeleton (CPU only).
+add_executable(fuhgl_test_sculpt test_sculpt.cpp)
+target_link_libraries(fuhgl_test_sculpt PRIVATE fuhglcore)
+add_test(NAME sculpt COMMAND fuhgl_test_sculpt)
