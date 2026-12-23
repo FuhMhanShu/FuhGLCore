@@ -13,6 +13,7 @@ All notable changes to FuhGLCore are documented here. The format follows
   triangles with little visible loss. Vertex colours, hard edges and UVs now count next to the
   shape, and `reduceMesh()` finds the triangle count itself from a tolerance. `buildLodChain()` and
   `makeLodMesh()` take an optional `preserveDetail`. Defaults are unchanged.
+- `render::simplifyFrames()`: reduces all frames of a vertex animation alike, without flicker.
 - `render::sculpt` (`render/sculpt.hpp`): organic CSG models (smooth union and cut, ellipsoid,
   tapered capsule, rounded box) with one colour and joint per shape, meshed with surface nets and
   posed by linear blend skinning; pure CPU.
