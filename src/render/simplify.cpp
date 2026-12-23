@@ -16,6 +16,14 @@ namespace {
 
 constexpr int kF = MeshData::kFloatsPerVertex;
 
+// preserveDetail = 1: a full colour change (0 -> 1) counts like a shape error of this fraction
+// of the bounding-box diagonal; normals count less because they mostly follow the shape.
+constexpr double kDetailScale = 0.006;
+constexpr double kNormalWeight = 0.3;
+// Squared attribute difference across an edge that makes it a visible border.
+constexpr double kSeamJump = 0.05;
+constexpr double kSeamWeight = 0.2;
+
 struct D3 {
     double x = 0, y = 0, z = 0;
 };
@@ -44,6 +52,32 @@ struct Quadric {
         return a2 * x * x + 2 * ab * x * y + 2 * ac * x * z + 2 * ad * x +
                b2 * y * y + 2 * bc * y * z + 2 * bd * y +
                c2 * z * z + 2 * cd * z + d2;
+    }
+};
+
+constexpr int kAttr = kF - 3; // normal(3), color(3), uv(2)
+
+/// Attribute quadric (Hoppe 1999): area-weighted squared difference between the attributes of a
+/// vertex and the linear attribute functions g.p + d of the original triangles around it.
+struct AttrQuadric {
+    Quadric q;                             // sum over attributes of (g,d)(g,d)^T
+    std::array<double, kAttr> gx{}, gy{}, gz{}, d{};
+    double w = 0;
+    void add(const AttrQuadric& o) {
+        q.add(o.q);
+        w += o.w;
+        for (int i = 0; i < kAttr; ++i) {
+            const auto k = static_cast<std::size_t>(i);
+            gx[k] += o.gx[k]; gy[k] += o.gy[k]; gz[k] += o.gz[k]; d[k] += o.d[k];
+        }
+    }
+    double eval(const D3& p, const double* s) const {
+        double e = q.eval(p);
+        for (int i = 0; i < kAttr; ++i) {
+            const auto k = static_cast<std::size_t>(i);
+            e += s[i] * (w * s[i] - 2 * (gx[k] * p.x + gy[k] * p.y + gz[k] * p.z + d[k]));
+        }
+        return std::max(e, 0.0);
     }
 };
 
@@ -251,6 +285,95 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
             Q[b].addPlane(pn, d, w); W[b] += w;
         }
     }
+    // Surface detail (preserveDetail > 0): attributes scaled to object-space distances, one
+    // attribute quadric per wedge (corner vertex), constraint planes along colour/normal/UV jumps.
+    const bool detail = opt.preserveDetail > 0.f && !tris.empty();
+    std::vector<double> attr;
+    std::vector<AttrQuadric> AQ;
+    if (detail) {
+        // equal corners become one wedge, so non-indexed input is not one big seam
+        {
+            std::vector<std::vector<unsigned>> groups(static_cast<std::size_t>(np));
+            for (Tri& tr : tris)
+                for (int k = 0; k < 3; ++k) {
+                    auto& g = groups[static_cast<std::size_t>(tr.p[k])];
+                    bool found = false;
+                    for (unsigned w : g)
+                        if (attribDist(in, w, tr.w[k]) < 1e-8f) { tr.w[k] = w; found = true; break; }
+                    if (!found) g.push_back(tr.w[k]);
+                }
+        }
+        D3 mn, mx;
+        bounds(in, mn, mx);
+        const double scale = kDetailScale * static_cast<double>(opt.preserveDetail) * len(mx - mn);
+        // UVs may tile: measure them relative to their own range
+        double uvMin[2] = {1e300, 1e300}, uvMax[2] = {-1e300, -1e300};
+        for (const Tri& tr : tris)
+            for (unsigned w : tr.w)
+                for (int i = 0; i < 2; ++i) {
+                    const double t = in.vertices[w * kF + 9 + i];
+                    uvMin[i] = std::min(uvMin[i], t);
+                    uvMax[i] = std::max(uvMax[i], t);
+                }
+        const double uvRange = std::max({uvMax[0] - uvMin[0], uvMax[1] - uvMin[1], 1e-12});
+        attr.resize(in.vertexCount() * kAttr);
+        for (std::size_t v = 0; v < in.vertexCount(); ++v)
+            for (int i = 0; i < kAttr; ++i) {
+                const double f = i < 3 ? kNormalWeight : i < 6 ? 1.0 : 1.0 / uvRange;
+                attr[v * kAttr + i] = scale * f * in.vertices[v * kF + 3 + i];
+            }
+        AQ.resize(in.vertexCount());
+        struct Side { int tri; unsigned a, b; }; // wedges at the smaller / larger position id
+        std::unordered_map<std::uint64_t, Side> first;
+        first.reserve(tris.size() * 2);
+        for (int t = 0; t < static_cast<int>(tris.size()); ++t) {
+            const Tri& tr = tris[t];
+            const D3 p0 = pos[tr.p[0]], e1 = pos[tr.p[1]] - p0, e2 = pos[tr.p[2]] - p0;
+            const D3 n = cross(e1, e2);
+            const double nn = dot(n, n);
+            const double longest = std::max({dot(e1, e1), dot(e2, e2), dot(e2 - e1, e2 - e1)});
+            if (nn > 1e-6 * longest * longest) { // slivers have no usable gradient
+                const D3 g1 = cross(e2, n), g2 = cross(n, e1); // times 1/nn: barycentric gradients
+                const double area = 0.5 * std::sqrt(nn);
+                AttrQuadric q;
+                q.w = area;
+                for (int i = 0; i < kAttr; ++i) {
+                    const auto k = static_cast<std::size_t>(i);
+                    const double s0 = attr[tr.w[0] * kAttr + k];
+                    const double d1 = (attr[tr.w[1] * kAttr + k] - s0) / nn;
+                    const double d2 = (attr[tr.w[2] * kAttr + k] - s0) / nn;
+                    const D3 g{g1.x * d1 + g2.x * d2, g1.y * d1 + g2.y * d2, g1.z * d1 + g2.z * d2};
+                    const double d = s0 - dot(g, p0);
+                    q.q.addPlane(g, d, area);
+                    q.gx[k] = area * g.x; q.gy[k] = area * g.y; q.gz[k] = area * g.z;
+                    q.d[k] = area * d;
+                }
+                for (unsigned w : tr.w) AQ[w].add(q);
+            }
+            for (int k = 0; k < 3; ++k) {
+                int a = tr.p[k], b = tr.p[(k + 1) % 3];
+                unsigned wa = tr.w[k], wb = tr.w[(k + 1) % 3];
+                if (a > b) { std::swap(a, b); std::swap(wa, wb); }
+                const auto [it, isNew] = first.emplace(edgeKey(a, b), Side{t, wa, wb});
+                if (isNew) continue;
+                const Side& o = it->second;
+                const double jump = std::max(attribDist(in, wa, o.a), attribDist(in, wb, o.b));
+                if (jump < kSeamJump) continue;
+                // keep the jump line in place: a plane through the edge, perpendicular to each side
+                const D3 e = pos[b] - pos[a];
+                for (int side : {t, o.tri}) {
+                    const Tri& st2 = tris[static_cast<std::size_t>(side)];
+                    D3 pn = cross(e, cross(pos[st2.p[1]] - pos[st2.p[0]], pos[st2.p[2]] - pos[st2.p[0]]));
+                    const double l = len(pn);
+                    if (l <= 0) continue;
+                    pn = {pn.x / l, pn.y / l, pn.z / l};
+                    const double w = kSeamWeight * opt.preserveDetail * std::min(jump, 1.0) * dot(e, e);
+                    const double d = -dot(pn, pos[a]);
+                    Q[a].addPlane(pn, d, w); Q[b].addPlane(pn, d, w);
+                }
+            }
+        }
+    }
     if (opt.lockBorders)
         for (int p = 0; p < np; ++p) if (border[p]) locked[p] = 1;
 
@@ -282,12 +405,61 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
         if (border[u] && sharedTris(u, v, nullptr) != 1) return false; // borders slide along themselves
         return true;
     };
+    // Wedge of v that takes over the corner w of u: the one across a dying triangle, otherwise
+    // the most similar one (same rule as the wedge remap of the collapse below).
+    std::vector<std::pair<unsigned, unsigned>> across;
+    std::vector<unsigned> uWedges, vCand;
+    auto attrCost = [&](int u, int v) {
+        across.clear(); uWedges.clear(); vCand.clear();
+        for (int t : vtris[u]) {
+            const Tri& tr = tris[t];
+            if (!tr.alive) continue;
+            unsigned wu = 0, wv = 0;
+            bool hasV = false;
+            for (int k = 0; k < 3; ++k) {
+                if (tr.p[k] == u) wu = tr.w[k];
+                if (tr.p[k] == v) { wv = tr.w[k]; hasV = true; }
+            }
+            if (std::find(uWedges.begin(), uWedges.end(), wu) == uWedges.end()) uWedges.push_back(wu);
+            if (hasV) across.emplace_back(wu, wv);
+        }
+        double e = 0;
+        for (unsigned wu : uWedges) {
+            unsigned best = wu;
+            bool found = false;
+            for (const auto& pr : across)
+                if (pr.first == wu) { best = pr.second; found = true; break; }
+            if (!found) {
+                if (vCand.empty())
+                    for (int t : vtris[v]) {
+                        const Tri& tr = tris[t];
+                        if (!tr.alive) continue;
+                        for (int k = 0; k < 3; ++k) if (tr.p[k] == v) vCand.push_back(tr.w[k]);
+                    }
+                float bd = 1e30f;
+                for (unsigned c : vCand) {
+                    const float d = attribDist(in, wu, c);
+                    if (d < bd) { bd = d; best = c; }
+                }
+            }
+            e += AQ[wu].eval(pos[v], &attr[best * kAttr]);
+            e += AQ[best].eval(pos[v], &attr[best * kAttr]);
+        }
+        return e;
+    };
     auto cost = [&](int u, int v) {
         Quadric q = Q[u];
         q.add(Q[v]);
         const double w = W[u] + W[v];
         const double e = q.eval(pos[v]);
         return std::max(e, 0.0) / (w > 0 ? w : 1.0);
+    };
+
+    auto totalCost = [&](int u, int v) {
+        const double g = cost(u, v);
+        if (!detail) return g;
+        const double w = W[u] + W[v];
+        return g + attrCost(u, v) / (w > 0 ? w : 1.0);
     };
 
     struct Cand {
@@ -300,8 +472,8 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
     auto pushPair = [&](int a, int b) {
         const bool ab = allowed(a, b), ba = allowed(b, a);
         if (!ab && !ba) return;
-        const double cab = ab ? cost(a, b) : 1e300;
-        const double cba = ba ? cost(b, a) : 1e300;
+        const double cab = ab ? totalCost(a, b) : 1e300;
+        const double cba = ba ? totalCost(b, a) : 1e300;
         if (cab <= cba) heap.push({cab, a, b, ver[a], ver[b]});
         else heap.push({cba, b, a, ver[b], ver[a]});
     };
@@ -318,6 +490,7 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
     const double maxErr2 = opt.maxError > 0 ? static_cast<double>(opt.maxError) * opt.maxError : 0.0;
     std::vector<int> nu, nv2, shared;
     std::vector<std::pair<unsigned, unsigned>> wmap;
+    std::vector<std::pair<unsigned, unsigned>> moved;
     std::vector<unsigned> vWedges;
     double worst = 0.0;
 
@@ -373,6 +546,8 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
         }
         if (!ok) continue;
 
+        worst = std::max(worst, detail ? cost(u, v) : c.cost);
+
         // wedge remap: u-corner wedge -> v-corner wedge of a dying triangle
         wmap.clear();
         for (int t : shared) {
@@ -397,6 +572,7 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
         std::sort(vWedges.begin(), vWedges.end());
         vWedges.erase(std::unique(vWedges.begin(), vWedges.end()), vWedges.end());
 
+        if (detail) for (const auto& pr : wmap) moved.push_back(pr);
         for (int t : vtris[u]) {
             Tri& tr = tris[t];
             if (!tr.alive) continue;
@@ -416,15 +592,22 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
                     }
                 }
                 tr.w[k] = best;
+                if (detail) moved.emplace_back(w, best);
             }
             vtris[v].push_back(t);
+        }
+        if (detail) {
+            std::sort(moved.begin(), moved.end());
+            unsigned last = ~0u;
+            for (const auto& pr : moved) // every wedge of u hands its history over once
+                if (pr.first != last) { AQ[pr.second].add(AQ[pr.first]); last = pr.first; }
+            moved.clear();
         }
         vtris[u].clear();
         alive[u] = 0;
         Q[v].add(Q[u]);
         W[v] += W[u];
         ++ver[v];
-        worst = std::max(worst, c.cost);
 
         auto& vt = vtris[v];
         vt.erase(std::remove_if(vt.begin(), vt.end(), [&](int t) { return !tris[t].alive; }), vt.end());
@@ -443,6 +626,26 @@ MeshData simplifyMesh(const MeshData& in, const SimplifyOptions& opt, SimplifySt
     st.trianglesOut = out.indices.size() / 3;
     st.verticesOut = out.vertexCount();
     st.maxError = static_cast<float>(std::sqrt(worst));
+    if (stats) *stats = st;
+    return out;
+}
+
+MeshData reduceMesh(const MeshData& in, const ReduceOptions& opt, SimplifyStats* stats) {
+    D3 mn, mx;
+    bounds(in, mn, mx);
+    SimplifyOptions so;
+    so.targetTriangles = 1; // the tolerance decides
+    so.maxError = static_cast<float>(std::max(static_cast<double>(opt.tolerance), 1e-7) *
+                                     std::max(len(mx - mn), 1e-12));
+    so.preserveDetail = opt.preserveDetail;
+    so.lockBorders = opt.lockBorders;
+    SimplifyStats st;
+    MeshData out = simplifyMesh(in, so, &st);
+    if (opt.maxTriangles > 0 && st.trianglesOut > opt.maxTriangles) {
+        so.targetTriangles = opt.maxTriangles;
+        so.maxError = 0.f;
+        out = simplifyMesh(in, so, &st);
+    }
     if (stats) *stats = st;
     return out;
 }
@@ -594,7 +797,7 @@ MeshData lowPoly(const MeshData& in, const LowPolyOptions& opt, SimplifyStats* s
 // ------------------------------------------------------------------------------------
 
 std::vector<MeshData> buildLodChain(const MeshData& in, int levels, float ratioPerLevel,
-                                    bool lockBorders) {
+                                    bool lockBorders, float preserveDetail) {
     std::vector<MeshData> out;
     levels = std::clamp(levels, 1, 8);
     ratioPerLevel = std::clamp(ratioPerLevel, 0.01f, 0.95f);
@@ -606,6 +809,7 @@ std::vector<MeshData> buildLodChain(const MeshData& in, int levels, float ratioP
         SimplifyOptions so;
         so.targetTriangles = std::max<std::size_t>(4, static_cast<std::size_t>(base * ratio));
         so.lockBorders = lockBorders;
+        so.preserveDetail = preserveDetail;
         MeshData m = simplifyMesh(in, so);
         const std::size_t prev = triangleCount(out.back());
         if (triangleCount(m) == 0 || triangleCount(m) * 100 >= prev * 95) break; // no real gain
@@ -615,8 +819,8 @@ std::vector<MeshData> buildLodChain(const MeshData& in, int levels, float ratioP
 }
 
 LodMesh makeLodMesh(const MeshData& in, int levels, float ratioPerLevel, float fovYDeg,
-                    bool lockBorders) {
-    std::vector<MeshData> chain = buildLodChain(in, levels, ratioPerLevel, lockBorders);
+                    bool lockBorders, float preserveDetail) {
+    std::vector<MeshData> chain = buildLodChain(in, levels, ratioPerLevel, lockBorders, preserveDetail);
     std::vector<Mesh> meshes;
     meshes.reserve(chain.size());
     for (const MeshData& d : chain) {

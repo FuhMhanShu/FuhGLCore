@@ -1,5 +1,6 @@
 // Unit tests for F47 mesh simplification: QEM simplifyMesh (budget, error bound, flat plane
-// collapse, sphere shape + orientation, locked borders, UV seams), clusterSimplify,
+// collapse, sphere shape + orientation, locked borders, UV seams, preserveDetail), reduceMesh,
+// clusterSimplify,
 // flatShaded, computeSmoothNormals, lowPoly, buildLodChain. Pure CPU, no GL.
 
 #include "test_framework.hpp"
@@ -146,6 +147,96 @@ void runSimplifyTests() {
         render::simplifyMesh(sph, oe, &se);
         CHECK(se.maxError <= 0.01f);
         CHECK(se.trianglesOut > 4);
+    }
+    // preserveDetail: a colour border on a flat plate has no shape, only the detail term sees it
+    {
+        std::vector<float> h(41 * 41, 0.f);
+        MeshData plate = render::heightmapTerrainData(h.data(), 41, 41, 10.f, 10.f, 1.f);
+        const auto red = [](float x, float z) { return x * x + z * z < 9.f ? 1.f : 0.f; };
+        for (std::size_t v = 0; v < plate.vertexCount(); ++v) {
+            float* f = &plate.vertices[v * kF];
+            f[6] = red(f[0], f[2]); f[7] = f[8] = 0.f;
+        }
+        // mean colour error at the original vertices, sampled on the reduced plate
+        const auto colourError = [&](const MeshData& s) {
+            double sum = 0;
+            for (std::size_t v = 0; v < plate.vertexCount(); ++v) {
+                const float* p = &plate.vertices[v * kF];
+                for (std::size_t t = 0; t + 2 < s.indices.size(); t += 3) {
+                    const float* a = &s.vertices[s.indices[t] * kF];
+                    const float* b = &s.vertices[s.indices[t + 1] * kF];
+                    const float* c = &s.vertices[s.indices[t + 2] * kF];
+                    const float area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+                    if (area == 0.f) continue;
+                    const float wb = ((p[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (p[2] - a[2])) / area;
+                    const float wc = ((b[0] - a[0]) * (p[2] - a[2]) - (p[0] - a[0]) * (b[2] - a[2])) / area;
+                    if (wb < -1e-4f || wc < -1e-4f || wb + wc > 1.0001f) continue;
+                    sum += std::abs(a[6] * (1 - wb - wc) + b[6] * wb + c[6] * wc - p[6]);
+                    break;
+                }
+            }
+            return sum / static_cast<double>(plate.vertexCount());
+        };
+        render::SimplifyOptions o;
+        o.targetTriangles = 320; // of 3200
+        const double shapeOnly = colourError(render::simplifyMesh(plate, o));
+        o.preserveDetail = 1.f;
+        render::SimplifyStats st;
+        const double detail = colourError(render::simplifyMesh(plate, o, &st));
+        CHECK(st.trianglesOut <= 320);
+        CHECK(detail < 0.02);
+        CHECK(detail * 3 < shapeOnly);
+        CHECK(st.maxError < 1e-3f); // reports the shape error only
+    }
+    // reduceMesh: finds the count itself, finer tolerance keeps more, budget wins over tolerance
+    {
+        MeshData sph = uvSphere(96, 48, 2.f);
+        render::ReduceOptions fine, coarse, budget;
+        fine.tolerance = 0.0005f;
+        coarse.tolerance = 0.005f;
+        budget.tolerance = 0.0005f;
+        budget.maxTriangles = 200;
+        render::SimplifyStats a, b, c;
+        CHECK(outward(render::reduceMesh(sph, fine, &a)));
+        CHECK(outward(render::reduceMesh(sph, coarse, &b)));
+        CHECK(outward(render::reduceMesh(sph, budget, &c)));
+        CHECK(a.trianglesOut < a.trianglesIn);
+        CHECK(b.trianglesOut < a.trianglesOut);
+        CHECK(b.maxError <= 0.005f * 4.f * 1.7321f);
+        CHECK(c.trianglesOut <= 200);
+        CHECK(c.trianglesOut > 100);
+        // hard edges: a finely divided cube without shared corners (every face its own normals)
+        MeshData cube;
+        for (int face = 0; face < 6; ++face) {
+            const unsigned base = static_cast<unsigned>(cube.vertexCount());
+            const int ax = face / 2;
+            const float s = face % 2 ? 1.f : -1.f;
+            for (int j = 0; j <= 10; ++j)
+                for (int i = 0; i <= 10; ++i) {
+                    float p[3], n[3] = {0, 0, 0};
+                    p[ax] = s; n[ax] = s;
+                    p[(ax + 1) % 3] = s * (static_cast<float>(i) / 5.f - 1.f);
+                    p[(ax + 2) % 3] = static_cast<float>(j) / 5.f - 1.f;
+                    pushVertex(cube, p[0], p[1], p[2], n[0], n[1], n[2], i / 10.f, j / 10.f);
+                }
+            for (unsigned j = 0; j < 10; ++j)
+                for (unsigned i = 0; i < 10; ++i) {
+                    const unsigned q = base + j * 11 + i;
+                    cube.indices.insert(cube.indices.end(), {q, q + 1, q + 11, q + 1, q + 12, q + 11});
+                }
+        }
+        CHECK(outward(cube));
+        render::SimplifyStats e;
+        MeshData box = render::reduceMesh(cube, {}, &e);
+        CHECK(e.trianglesIn == 1200);
+        CHECK(e.trianglesOut == 12);
+        CHECK(outward(box));
+        for (std::size_t t = 0; t + 2 < box.indices.size(); t += 3)
+            for (int k = 3; k < 6; ++k) // each face keeps its own flat normal
+                CHECK_NEAR(px(box, box.indices[t], k), px(box, box.indices[t + 1], k), 1e-6f);
+        // the same as loose triangles, and harmless edge cases
+        CHECK(render::triangleCount(render::reduceMesh(render::flatShaded(cube, false))) == 12);
+        CHECK(render::triangleCount(render::reduceMesh(MeshData{})) == 0);
     }
     // non-indexed input works too
     {
