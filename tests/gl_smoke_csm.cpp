@@ -268,6 +268,31 @@ int main() {
         std::fprintf(stderr, "gl_smoke_csm: near repeat darker=%d lit=%d | first-pass noshadow lit=%d\n", d2, l2,
                      litOf(nearNoShadow));
     }
+    {   // casters chosen per cascade: each is asked once, nullptr keeps the cascade and its VP
+        fuhgl::render::CascadeShadowMap map;
+        expect(map.create(64, 3), "cascade map for the caster choice");
+        fuhgl::render::SceneView view, none;
+        view.camera = none.camera = &cam;
+        view.width = W;
+        view.height = H;
+        view.items = items;
+        const auto sun = fuhgl::render::Light::directional({0.55f, -1.f, 0.3f}, {1.f, 1.f, 1.f}, 1.f);
+        std::vector<int> asked;
+        map.render(view, cam, sun, {0.f, 0.5f, 0.f}, 12.f, 0.5f, 120.f, [&](int cascade, const fuhgl::math::Mat4&) {
+            asked.push_back(cascade);
+            return cascade == 1 ? &none : &view;
+        });
+        expect(asked == std::vector<int>({0, 1, 2}), "every cascade is asked once, in order");
+        const auto before0 = map.cascadeVP(0), before2 = map.cascadeVP(2);
+        cam.position.x += 5.f;
+        map.render(view, cam, sun, {0.f, 0.5f, 0.f}, 12.f, 0.5f, 120.f,
+                   [&](int cascade, const fuhgl::math::Mat4&) { return cascade == 2 ? nullptr : &view; });
+        const auto same = [](const fuhgl::math::Mat4& a, const fuhgl::math::Mat4& b) {
+            for (int i = 0; i < 16; ++i) if (a.m[i] != b.m[i]) return false;
+            return true;
+        };
+        expect(!same(before0, map.cascadeVP(0)) && same(before2, map.cascadeVP(2)), "a kept cascade keeps its VP");
+    }
     if (litOf(nearNoShadow) < 15000) { // far below the reference (llvmpipe 21508): show where
         brightnessMap("near no-shadow", nearNoShadow, W, H);
         brightnessMap("near csm", nearCsm, W, H);

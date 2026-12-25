@@ -15,6 +15,8 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- `CascadeShadowMap::render()` with a `SceneFor` callback: the caller chooses the casters of each cascade, or keeps a
+  cascade as it was drawn last. Until now every cascade drew the whole scene. The old call is unchanged.
 - `render::reduceMesh()` and `SimplifyOptions::preserveDetail` (`render/simplify.hpp`): fewer
   triangles with little visible loss. Vertex colours, hard edges and UVs now count next to the
   shape, and `reduceMesh()` finds the triangle count itself from a tolerance. `buildLodChain()` and

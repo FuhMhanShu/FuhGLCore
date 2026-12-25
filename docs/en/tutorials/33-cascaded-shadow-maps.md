@@ -22,6 +22,15 @@ The deferred renderer has the same switches: `DeferredRenderer::enableCsmShadows
 At the pipeline level, set `SceneView::cascades = &map` after
 `CascadeShadowMap::render(scene, camera, light, center, radius, zNear, zFar)`.
 
+With many objects, choose the casters of each cascade; without that all of them are drawn in every cascade:
+
+```cpp
+csm.render(scene, camera, sun, center, radius, 0.5f, 300.f, [&](int cascade, const math::Mat4& vp) {
+    chosen.items = itemsWithin(math::Frustum::fromViewProj(vp)); // what is outside would be clipped anyway
+    return &chosen;                                              // nullptr keeps the cascade of the last frame
+});
+```
+
 ## How it works
 
 - `CascadeShadowMap` owns one **depth texture array** (`GL_TEXTURE_2D_ARRAY`, one layer
