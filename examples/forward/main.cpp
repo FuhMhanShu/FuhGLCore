@@ -3,7 +3,8 @@
 // Windowed by default; with --screenshot it renders one deterministic frame headless
 // (surfaceless EGL) and writes a PNG — used by the CI docs job.
 //
-// Usage: forward [--screenshot out.png] [--width W] [--height H] [--no-shadows] [--no-fog] [--fx]
+// Usage: forward [--screenshot out.png] [--width W] [--height H] [--no-shadows] [--no-fog] [--fx] [--look]
+// --look shows render::ForwardLook: sky, haze, colours and light from above without any extra pass (runs on GL 3.1).
 // --fx enables the F42 post chain on the forward renderer (HDR pass + bloom/god rays/TAA/DoF/vol fog).
 // Controls (windowed): Esc quit.
 
@@ -23,7 +24,7 @@ namespace {
 struct Args {
     std::string screenshot;
     int width = 800, height = 600;
-    bool shadows = true, fog = true, fx = false;
+    bool shadows = true, fog = true, fx = false, look = false;
 };
 
 Args parseArgs(int argc, char** argv) {
@@ -35,6 +36,7 @@ Args parseArgs(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--no-shadows") == 0) a.shadows = false;
         else if (std::strcmp(argv[i], "--no-fog") == 0) a.fog = false;
         else if (std::strcmp(argv[i], "--fx") == 0) a.fx = true;
+        else if (std::strcmp(argv[i], "--look") == 0) a.look = true;
     }
     return a;
 }
@@ -57,7 +59,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "forward: no window/GL context available\n");
         return headless ? 2 : 1;
     }
-    if (!fuhgl::gl::version().atLeast(3, 3)) {
+    if (!args.look && !fuhgl::gl::version().atLeast(3, 3)) {
         std::fprintf(stderr, "forward: need GL >= 3.3\n");
         return 2;
     }
@@ -95,6 +97,25 @@ int main(int argc, char** argv) {
     renderer.setClearColor({0.55f, 0.65f, 0.8f});
     renderer.addLight(fuhgl::render::Light::directional({0.55f, -1.f, 0.3f}, {1.f, 0.9f, 0.72f}, 1.7f));
     renderer.addLight(fuhgl::render::Light::point({-2.5f, 3.f, 1.f}, {0.45f, 0.65f, 1.f}, 12.f, 10.f));
+
+    if (args.look) {
+        fuhgl::render::ForwardLook look;
+        look.sky = true;
+        look.clouds = 0.45f;
+        look.toSun = fuhgl::math::normalize(fuhgl::math::Vec3{-0.55f, 1.f, -0.3f});
+        look.skyTint = {1.1f, 1.25f, 1.5f};
+        look.groundTint = {0.8f, 0.7f, 0.55f};
+        look.haze = 0.03f;
+        look.hazeStart = 8.f;
+        look.grade = true;
+        look.contrast = 1.1f;
+        look.saturation = 1.15f;
+        renderer.setLook(&look);
+        renderer.setAmbient({0.30f, 0.30f, 0.32f});
+        renderer.setLights({fuhgl::render::Light::directional({0.55f, -1.f, 0.3f}, {1.f, 0.93f, 0.8f}, 0.85f)});
+        cam.position = {0.f, 2.6f, 10.5f};
+        cam.pitch = -0.05f;
+    }
 
     // procedural checker floor texture
     fuhgl::Texture floorTex = fuhgl::render::procedural::makeTexture(

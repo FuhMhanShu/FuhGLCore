@@ -97,6 +97,7 @@ binary runs on Pi 4 and Pi 5.
 ## Performance tips for the Pi
 
 - **Disable MSAA**: Pi profiles set `samples = 0` by default (tile-based rendering makes MSAA expensive).
+- **Use `ForwardLook`** ([tutorial 46](en/tutorials/46-forward-look.md)) for sky, haze, grading and shadows without extra passes.
 - **Lower shadow-map resolution**: `renderer.enableShadows(1024)` instead of 2048.
 - **Disable expensive effects**: SSAO, SSR, TAA, volumetric fog are auto-gated by `gl::Features`,
   but you can also turn them off explicitly: `renderer.setEffectEnabled(fuhgl::render::Effect::Ssao, false)`.

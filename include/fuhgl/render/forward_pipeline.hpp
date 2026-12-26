@@ -9,6 +9,7 @@
 
 #include "../gl/framebuffer.hpp"
 #include "../gl/ubo.hpp"
+#include "../gl/vao.hpp"
 
 namespace fuhgl::render {
 
@@ -50,6 +51,12 @@ private:
     // members below are the state.
     Framebuffer* target_ = nullptr;
     Material defaultMaterial_;
+    Material lookMaterial_, skyMaterial_; ///< for SceneView::look, built when first used
+    VertexArray skyVao_;
+    bool lookTried_ = false, lookReady_ = false;
+    bool createLook();
+    void drawSky(const SceneView& scene, const math::Mat4& viewProj);
+    void setLookUniforms(Program& prog, const SceneView& scene, int lights) const;
     UniformBuffer lightsUbo_;
     Texture dummyShadowTex_{Texture::Target::Tex2D}; ///< 1x1 depth bound when no shadow map is set
     Texture dummyShadowArrayTex_{Texture::Target::Tex2DArray}; ///< 1x1x1 depth array bound when CSM is off (F30)

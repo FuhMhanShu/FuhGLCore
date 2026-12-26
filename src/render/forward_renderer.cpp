@@ -100,6 +100,10 @@ void ForwardRenderer::resize(int width, int height) {
 void ForwardRenderer::enableShadows(int mapSize) {
     shadowSize_ = mapSize;
     shadows_ = true;
+    if (shadowMap_.size() && shadowMap_.size() != mapSize) {
+        shadowMap_ = ShadowMap();
+        shadowsKept_ = false;
+    }
     if (gl::isInitialized() && !shadowMap_.size() && !shadowMap_.create(mapSize)) {
         std::fprintf(stderr, "ForwardRenderer: shadow map create failed\n");
         shadows_ = false;
@@ -206,6 +210,7 @@ void ForwardRenderer::render(const Camera& camera, const std::vector<DrawItem>& 
     scene.fogDensity = fogDensity_;
     scene.items = items;
     scene.lights = lights_;
+    scene.look = hasLook_ ? &look_ : nullptr;
 
     // shadow depth pass from the first directional/spot light (single map) or
     // first directional light (CSM, F30)
@@ -218,6 +223,15 @@ void ForwardRenderer::render(const Camera& camera, const std::vector<DrawItem>& 
                 scene.shadowStrength = shadowStrength_;
                 break;
             }
+        }
+    } else if (shadows_ && shadowsKept_ && shadowMap_.size() > 0) {
+        for (size_t i = 0; i < lights_.size(); ++i) {
+            if (lights_[i].type != LightType::Directional) continue;
+            scene.lightVP = shadowMap_.lightViewProj();
+            scene.shadowMap = &shadowMap_;
+            scene.shadowLightIndex = static_cast<int>(i);
+            scene.shadowStrength = shadowStrength_;
+            break;
         }
     } else if (shadows_ && shadowMap_.size() > 0) {
         for (size_t i = 0; i < lights_.size(); ++i) {
@@ -255,6 +269,20 @@ void ForwardRenderer::render(const Camera& camera, const std::vector<DrawItem>& 
     }
     lastLodLevel_ = scene.lastLodLevel;
     scene.shadowMap = nullptr;
+}
+
+bool ForwardRenderer::drawShadows(const Camera& eye, const std::vector<DrawItem>& casters, const Light& light,
+                                  const math::Vec3& center, float radius) {
+    applyCapabilities();
+    if (!shadows_ || shadowMap_.size() <= 0 || light.type != LightType::Directional || radius <= 0.f) return false;
+    SceneView scene;
+    scene.camera = &eye;
+    scene.lodEnabled = lodEnabled;
+    scene.items = casters;
+    // On the grid of the map, so the edges do not crawl when the centre moves.
+    shadowMap_.render(scene, snapLightVPToTexels(lightViewProj(light, center, radius), shadowMap_.size(), {0.f, 0.f, 0.f}));
+    shadowsKept_ = true;
+    return true;
 }
 
 void ForwardRenderer::blitToScreen() {

@@ -67,6 +67,7 @@ library gives you safe, modern-C++ handles for GL objects:
 | Deferred advanced shadows: filter modes (poisson/PCSS/VSM), cascade snap+blend, point-light cube shadow, contact shadows | `DeferredRenderer::shadowFilter`, `shadowSnapToTexels`, `shadowCascadeBlend`, `enablePointShadow()`, `contactShadowsEnabled` | [45](en/tutorials/45-shadow-kit.md) |
 | PBR materials (metallic-roughness, GGX) | `materials::pbr(...)`, `Material::metallic/roughness/ao` | [31](en/tutorials/31-pbr-materials.md) |
 | IBL environment (irradiance / prefilter / BRDF LUT) | `render::Environment`, `SceneView::env` | [32](en/tutorials/32-ibl-environment.md) |
+| Sky, haze, colours and light from above for small GPUs, shadows on demand | `render::ForwardLook`, `ForwardRenderer::setLook()`, `drawShadows()` | [46](en/tutorials/46-forward-look.md) |
 | Default forward renderer | `render::ForwardRenderer` (lights + auto shadows + fog) | [22](en/tutorials/22-forward-renderer.md) |
 | Default deferred renderer + post FX | `render::DeferredRenderer` (SSAO, HDR, bloom, god rays, parallax/bump, ACES) | [23](en/tutorials/23-deferred-renderer-postfx.md) |
 | Text & FPS overlay (bitmap font HUD) | `render::TextRenderer`, `render::FpsCounter` | [24](en/tutorials/24-text-and-fps-overlay.md) |

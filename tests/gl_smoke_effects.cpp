@@ -58,7 +58,7 @@ int main() {
     expect(fwd.create(64, 64), "forward create");
     expect(fwd.effectSupported(fuhgl::render::Effect::CsmShadows) == gl33, "forward CSM support matches GL version");
     fwd.setEffectEnabled(fuhgl::render::Effect::Shadows, true);
-    expect(fwd.effectEnabled(fuhgl::render::Effect::Shadows) == gl33, "forward shadows toggle round-trip");
+    expect(fwd.effectEnabled(fuhgl::render::Effect::Shadows) == fuhgl::gl::version().atLeast(3, 1), "forward shadows toggle round-trip");
     fwd.setAllEffects(false);
     expect(!fwd.effectEnabled(fuhgl::render::Effect::Shadows), "forward setAllEffects(false)");
 

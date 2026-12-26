@@ -26,8 +26,9 @@ inline void releaseTextureUnits2D() {
 /// (uModel/uViewProj + material fields). Preset materials (builtinShader = true)
 /// drive the pipeline's default program via uAlbedo/uEmissive/uUseTex/uMatTex
 /// (albedo texture on kTextureUnitAlbedo); custom materials get their own program bound.
+/// `reliefMaps` false: the forward pass has no use for normal and height maps, and their units hold its shadow map.
 inline void bindItem(const Material& defaultMat, const DrawItem& item, const Mesh* mesh,
-                     const math::Mat4& model, const math::Mat4& viewProj) {
+                     const math::Mat4& model, const math::Mat4& viewProj, bool reliefMaps = true) {
     const Material* preset = (item.material && item.material->builtinShader) ? item.material : nullptr;
     const Material& mat = preset ? defaultMat : (item.material ? *item.material : defaultMat);
     mat.bind();
@@ -46,22 +47,24 @@ inline void bindItem(const Material& defaultMat, const DrawItem& item, const Mes
             prog.setUniform("uMatTex", kTextureUnitAlbedo);
         }
         // bump / parallax maps (used by the deferred G-buffer pass; harmless elsewhere)
-        prog.setUniform("uUseNormalMap", preset->normalMap ? 1 : 0);
-        prog.setUniform("uUseHeightMap", preset->heightMap ? 1 : 0);
-        if (preset->normalMap) {
-            gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitNormalMap);
-            gl::functions().glBindTexture(static_cast<gl::GLenum>(preset->normalMap->target()),
-                                          preset->normalMap->id());
-            prog.setUniform("uNormalTex", kTextureUnitNormalMap);
+        if (reliefMaps) {
+            prog.setUniform("uUseNormalMap", preset->normalMap ? 1 : 0);
+            prog.setUniform("uUseHeightMap", preset->heightMap ? 1 : 0);
+            if (preset->normalMap) {
+                gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitNormalMap);
+                gl::functions().glBindTexture(static_cast<gl::GLenum>(preset->normalMap->target()),
+                                              preset->normalMap->id());
+                prog.setUniform("uNormalTex", kTextureUnitNormalMap);
+            }
+            if (preset->heightMap) {
+                gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitHeightMap);
+                gl::functions().glBindTexture(static_cast<gl::GLenum>(preset->heightMap->target()),
+                                              preset->heightMap->id());
+                prog.setUniform("uHeightTex", kTextureUnitHeightMap);
+            }
+            prog.setUniform("uParallaxScale", preset->parallaxScale);
+            prog.setUniform("uParallaxLayers", preset->parallaxLayers);
         }
-        if (preset->heightMap) {
-            gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitHeightMap);
-            gl::functions().glBindTexture(static_cast<gl::GLenum>(preset->heightMap->target()),
-                                          preset->heightMap->id());
-            prog.setUniform("uHeightTex", kTextureUnitHeightMap);
-        }
-        prog.setUniform("uParallaxScale", preset->parallaxScale);
-        prog.setUniform("uParallaxLayers", preset->parallaxLayers);
         // PBR (F28): metallic/roughness/ao — stored in the deferred G-buffer, uniforms in forward
         prog.setUniform("uMetallic", preset->metallic);
         prog.setUniform("uRoughness", preset->roughness);

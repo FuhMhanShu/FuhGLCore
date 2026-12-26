@@ -53,6 +53,7 @@ Screenshots in `docs/images/` werden headless von der CI (`docs`-Job) gerendert
 | 43 | Level of Detail: LodMesh-Stufen + entfernungsbasierte Wahl in allen Pipelines, schaltbar | [43-lod.md](43-lod.md) |
 | 44 | Forward-Renderer Post-FX: PostChain über HDR-Pass (Bloom, God Rays, TAA, DoF, Vol-Nebel) | [44-forward-postfx.md](44-forward-postfx.md) |
 | 45 | Shadow-Kit: Depth-Targets (2D/Array/Cube, VSM-Momenten), Cube- + Atlas-Schatten, Texel-Snapping, öffentliches GLSL-Sampling-Kit (PCSS/VSM/Contact Shadows) + DeferredRenderer-Anbindung (Filtermodi, Kaskaden-Blend, Punktlicht-Schatten, Contact Shadows) | [45-shadow-kit.md](45-shadow-kit.md) |
+| 46 | ForwardLook: Himmel, Dunst, Farben, Licht von oben und Schatten auf Abruf im Forward-Pass, ab OpenGL 3.1 | [46-forward-look.md](46-forward-look.md) |
 
 Voraussetzung für alle: Bibliothek bauen und `FuhGLCore::fuhglcore` linken
 (siehe [DEVELOPMENT.md](../../DEVELOPMENT.md#build-options)).
