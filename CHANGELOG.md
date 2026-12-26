@@ -7,6 +7,12 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- macOS: the cursor callback also fires while a mouse button is held (AppKit sends `LeftMouseDragged`, `RightMouseDragged`,
+  `OtherMouseDragged` instead of `MouseMoved`). Until now nothing could be dragged on a Mac: sliders, selections, turning a
+  camera. Test `window_cocoa_drag`.
+
 ### Changed
 
 - Forward and deferred lighting skip lights that add nothing to a pixel (out of `Light::range` or outside the
