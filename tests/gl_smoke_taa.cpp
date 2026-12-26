@@ -64,14 +64,16 @@ int main() {
 
     // flat shaded floor + boxes: subpixel jitter moves the silhouette edges
     fuhgl::render::Mesh floorMesh, boxA, boxB, boxC;
-    fuhgl::render::shapes::box(floorMesh, {8.f, 0.25f, 8.f}, {0.55f, 0.55f, 0.58f});
+    // The whole scene lies inside the picture: the Apple Software Renderer now and then drops triangles that
+    // reach past the screen edges (see gl_smoke_csm), and two equal frames then differ.
+    fuhgl::render::shapes::box(floorMesh, {2.4f, 0.25f, 2.4f}, {0.55f, 0.55f, 0.58f});
     fuhgl::render::shapes::box(boxA, {0.9f, 1.4f, 0.9f}, {0.8f, 0.3f, 0.25f});
     fuhgl::render::shapes::box(boxB, {0.7f, 0.7f, 0.7f}, {0.25f, 0.5f, 0.85f});
     fuhgl::render::shapes::box(boxC, {0.6f, 1.0f, 0.6f}, {0.3f, 0.75f, 0.4f});
 
     fuhgl::FirstPersonCamera cam;
-    cam.position = {0.f, 1.4f, 3.4f};
-    cam.pitch = -0.42f;
+    cam.position = {0.f, 2.6f, 7.2f};
+    cam.pitch = -0.3f;
 
     fuhgl::render::SceneView scene;
     scene.camera = &cam;
