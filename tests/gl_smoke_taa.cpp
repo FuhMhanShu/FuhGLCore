@@ -64,7 +64,9 @@ int main() {
 
     // flat shaded floor + boxes: subpixel jitter moves the silhouette edges
     fuhgl::render::Mesh floorMesh, boxA, boxB, boxC;
-    fuhgl::render::shapes::box(floorMesh, {8.f, 0.25f, 8.f}, {0.55f, 0.55f, 0.58f});
+    // 8x8 tiles instead of one big box: the Apple Software Renderer now and then drops whole triangles that
+    // reach far past the screen edges (see gl_smoke_csm), and two equal frames then differ.
+    fuhgl::render::shapes::box(floorMesh, {1.f, 0.25f, 1.f}, {0.55f, 0.55f, 0.58f});
     fuhgl::render::shapes::box(boxA, {0.9f, 1.4f, 0.9f}, {0.8f, 0.3f, 0.25f});
     fuhgl::render::shapes::box(boxB, {0.7f, 0.7f, 0.7f}, {0.25f, 0.5f, 0.85f});
     fuhgl::render::shapes::box(boxC, {0.6f, 1.0f, 0.6f}, {0.3f, 0.75f, 0.4f});
@@ -80,7 +82,9 @@ int main() {
     scene.aspect = 1.f;
     scene.clearColor = {0.05f, 0.06f, 0.09f};
     scene.ambient = {0.15f, 0.15f, 0.17f};
-    scene.items.push_back({&floorMesh, nullptr, fuhgl::math::translate({0.f, -0.25f, 0.f})});
+    for (int tz = 0; tz < 8; ++tz)
+        for (int tx = 0; tx < 8; ++tx)
+            scene.items.push_back({&floorMesh, nullptr, fuhgl::math::translate({-7.f + 2.f * static_cast<float>(tx), -0.25f, -7.f + 2.f * static_cast<float>(tz)})});
     scene.items.push_back({&boxA, nullptr, fuhgl::math::translate({-1.1f, 0.7f, -0.4f})});
     scene.items.push_back({&boxB, nullptr, fuhgl::math::translate({0.9f, 0.35f, 0.3f})});
     scene.items.push_back({&boxC, nullptr, fuhgl::math::translate({0.1f, 0.5f, -1.6f})});
