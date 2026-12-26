@@ -122,17 +122,25 @@ bool CascadeShadowMap::create(int size, int cascades, bool moments) {
 
 void CascadeShadowMap::render(const SceneView& scene, const Camera& camera, const Light& light,
                               const math::Vec3& sceneCenter, float sceneRadius, float zNear, float zFar) {
+    render(scene, camera, light, sceneCenter, sceneRadius, zNear, zFar, SceneFor{});
+}
+
+void CascadeShadowMap::render(const SceneView& scene, const Camera& camera, const Light& light,
+                              const math::Vec3& sceneCenter, float sceneRadius, float zNear, float zFar,
+                              const SceneFor& sceneFor) {
     const int cascades = cascadeCount();
     if (target_.textureId() == 0 || cascades <= 0) return;
     splits_ = cascadeSplits(zNear, zFar, cascades);
     const float aspect = scene.height > 0 ? static_cast<float>(scene.width) / scene.height : 1.f;
     for (int i = 0; i < cascades; ++i) {
-        vps_[i] = cascadeViewProj(light, camera, aspect, splits_[i], splits_[i + 1], sceneCenter, sceneRadius);
+        math::Mat4 vp = cascadeViewProj(light, camera, aspect, splits_[i], splits_[i + 1], sceneCenter, sceneRadius);
         if (snapToTexels) // F46: stabilize the cascade on the texel grid (less swimming)
-            vps_[i] = snapLightVPToTexels(vps_[i], target_.size(), sceneCenter);
+            vp = snapLightVPToTexels(vp, target_.size(), sceneCenter);
+        const SceneView* shown = sceneFor ? sceneFor(i, vp) : &scene;
+        if (!shown) continue; // keeps the picture and the VP it was drawn with
+        vps_[i] = vp;
+        target_.render(*shown, vp, i);
     }
-    for (int i = 0; i < cascades; ++i)
-        target_.render(scene, vps_[i], i);
 }
 
 } // namespace fuhgl::render

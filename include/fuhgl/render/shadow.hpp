@@ -13,6 +13,7 @@
 #include "../gl/texture.hpp"
 
 #include <array>
+#include <functional>
 
 namespace fuhgl::render {
 
@@ -104,6 +105,14 @@ public:
     /// into each array layer (back faces, like ShadowMap).
     void render(const SceneView& scene, const Camera& camera, const Light& light,
                 const math::Vec3& sceneCenter, float sceneRadius, float zNear = 0.5f, float zFar = 200.f);
+
+    /// @brief Chooses what one cascade draws, called right before it is drawn: return a scene with only
+    /// the casters that reach `vp` (the light VP of that cascade), or nullptr to keep the cascade as it
+    /// was drawn last, together with its old VP. splits() is already the one of this frame.
+    using SceneFor = std::function<const SceneView*(int cascade, const math::Mat4& vp)>;
+    /// @brief render() with one choice of casters per cascade: a few objects instead of all, in each.
+    void render(const SceneView& scene, const Camera& camera, const Light& light, const math::Vec3& sceneCenter,
+                float sceneRadius, float zNear, float zFar, const SceneFor& sceneFor);
 
     bool snapToTexels = false; ///< F46: snap each cascade VP to the texel grid (less shadow swimming)
     int size() const { return target_.size(); }
