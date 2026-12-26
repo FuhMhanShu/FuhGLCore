@@ -46,7 +46,7 @@ int main() {
     r.setAmbient({0.3f, 0.3f, 0.3f});
     r.setClearColor({0.f, 0.f, 0.f});
 
-    const Vec3 lit{-3.f, 0.f, -4.f}, behind{2.2f, 0.f, -4.f}, far{-3.f, 0.f, -28.f};
+    const Vec3 lit{-3.f, 0.f, -4.f}, behind{2.2f, 0.f, -4.f}, far{-3.6f, 0.f, -20.f};
     const auto pixel = [&](Vec3 at) { // where a point of the scene was drawn
         const auto clip = cam.viewProj(float(W) / float(H)) * math::Vec4{at.x, at.y, at.z, 1.f};
         r.target()->bind();
