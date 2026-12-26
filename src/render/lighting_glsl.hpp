@@ -91,7 +91,7 @@ vec3 pbrAmbient(vec3 albedo, float metallic, float roughness, float ao, vec3 N, 
 }
 )GLSL";
 
-constexpr const char* kLightingLoop = R"GLSL(
+constexpr const char* kLightVector = R"GLSL(
 // Returns direction TO the light (L) and its attenuation for light i.
 void lightVector(int i, vec3 worldPos, out vec3 L, out float atten) {
     int t = int(lightDirType[i].w + 0.5);
@@ -113,6 +113,10 @@ void lightVector(int i, vec3 worldPos, out vec3 L, out float atten) {
     }
 }
 
+)GLSL";
+
+// Needs kLightVector.
+constexpr const char* kLightingLoop = R"GLSL(
 // F28: PBR shading — per-light GGX direct term + IBL/flat ambient, shadows on the shadow light.
 // FUHGL_SHADOW_KIT (F46, deferred lighting pass only) switches to the shadow-kit sampling:
 // filter modes (poisson PCF / PCSS / VSM), cascade cross-fade, point-light cube shadows
@@ -353,7 +357,7 @@ float contactShadowTerm(vec3 worldPos, vec3 L) {
 )GLSL";
 
 // F15: uniforms + PCF shadow sampling against the shadow map on texture unit uShadowMap.
-// Assemble as: ... + kLightingUniforms + kShadowUniforms + kShadowFunc + kLightingLoop + ...
+// Assemble as: ... + kLightingUniforms + kShadowUniforms + kShadowFunc + kLightVector + kLightingLoop + ...
 constexpr const char* kShadowUniforms = R"GLSL(
 uniform sampler2D uShadowMap;            // single map (F15)
 uniform sampler2DArray uShadowMapArray;  // CSM depth array (F30)

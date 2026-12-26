@@ -2,6 +2,8 @@
 #include "fuhgl/render/lod.hpp"
 #include "fuhgl/render/shadow.hpp"
 #include "fuhgl/render/environment.hpp"
+#include "fuhgl/render/forward_look.hpp"
+#include "forward_look_glsl.hpp"
 #include "lighting_glsl.hpp"
 #include "pipeline_internal.hpp"
 
@@ -81,7 +83,7 @@ bool ForwardPipeline::create(int width, int height) {
     Shader vs(Shader::Type::Vertex), fs(Shader::Type::Fragment);
     if (!vs.compile(kForwardVert)) return false;
     const std::string fragSrc = std::string(kForwardFrag) + kLightingUniforms + kShadowUniforms + kShadowFunc +
-                                kEnvUniforms + kPbrFuncs + kLightingLoop + kForwardFragTail;
+                                kEnvUniforms + kPbrFuncs + kLightVector + kLightingLoop + kForwardFragTail;
     if (!fs.compile(fragSrc.c_str())) return false;
     defaultMaterial_.program().attach(vs);
     defaultMaterial_.program().attach(fs);
@@ -104,6 +106,68 @@ bool ForwardPipeline::create(int width, int height) {
     dummyShadowArrayTex_.setParameteri(gl::GL_TEXTURE_WRAP_S, gl::GL_CLAMP_TO_EDGE);
     dummyShadowArrayTex_.setParameteri(gl::GL_TEXTURE_WRAP_T, gl::GL_CLAMP_TO_EDGE);
     return true;
+}
+
+bool ForwardPipeline::createLook() {
+    if (lookTried_) return lookReady_;
+    lookTried_ = true;
+    const auto build = [](Material& material, const char* vertex, const std::string& fragment) {
+        Shader vs(Shader::Type::Vertex), fs(Shader::Type::Fragment);
+        if (!material.create() || !vs.compile(vertex) || !fs.compile(fragment.c_str())) return false;
+        material.program().attach(vs);
+        material.program().attach(fs);
+        return material.program().link();
+    };
+    const std::string head = "#version 330 core\n";
+    if (!build(lookMaterial_, kForwardVert, head + kLookFrag + kLightingUniforms + kLookSky + kLightVector + kLookFragTail) ||
+        !build(skyMaterial_, kSkyVert, head + kLookSky + kSkyFrag) || !skyVao_.create()) return false;
+    lookMaterial_.program().bindUniformBlock("LightBlock", 0);
+    lookReady_ = true;
+    return true;
+}
+
+namespace {
+void setSkyUniforms(Program& prog, const ForwardLook& look) {
+    prog.setUniform("uSkyZenith", look.zenith);
+    prog.setUniform("uSkyHorizon", look.horizon);
+    prog.setUniform("uSkyToSun", look.toSun);
+    prog.setUniform("uSkySun", look.sunColor);
+    prog.setUniform("uGrade", math::Vec4{look.exposure, look.contrast, look.saturation, look.grade ? 1.f : 0.f});
+}
+} // namespace
+
+void ForwardPipeline::setLookUniforms(Program& prog, const SceneView& scene, int lights) const {
+    const ForwardLook& look = *scene.look;
+    setSkyUniforms(prog, look);
+    prog.setUniform("uCamPos", scene.camera->eye());
+    prog.setUniform("uAmbient", scene.ambient);
+    prog.setUniform("uLightCount", lights);
+    prog.setUniform("uSkyTint", look.skyTint);
+    prog.setUniform("uGroundTint", look.groundTint);
+    prog.setUniform("uHaze", math::Vec4{look.haze, look.hazeStart, 1.f / (look.hazeTop > 1.f ? look.hazeTop : 1.f), look.hazeBase});
+    prog.setUniform("uShadowCmp", kTextureUnitShadowMap);
+    prog.setUniform("uLightVP", scene.lightVP);
+    prog.setUniform("uShadowEnabled", scene.shadowMap ? (look.shadowTaps > 1 ? 4 : 1) : 0);
+    prog.setUniform("uShadowLightIndex", scene.shadowLightIndex);
+    prog.setUniform("uShadowStrength", scene.shadowStrength);
+}
+
+void ForwardPipeline::drawSky(const SceneView& scene, const math::Mat4& viewProj) {
+    const ForwardLook& look = *scene.look;
+    skyMaterial_.bind();
+    Program& prog = skyMaterial_.program();
+    setSkyUniforms(prog, look);
+    prog.setUniform("uFromClip", viewProj.inverse());
+    prog.setUniform("uCamPos", scene.camera->eye());
+    prog.setUniform("uClouds", math::Vec4{look.cloudColor.x, look.cloudColor.y, look.cloudColor.z, look.clouds});
+    prog.setUniform("uCloudTime", look.seconds);
+    // Last of all: only the pixels nobody else has drawn cost something.
+    gl::depthFunc(gl::CompareFunc::LessEqual);
+    gl::depthMask(false);
+    skyVao_.bind();
+    gl::drawArrays(gl::Primitive::Triangles, 0, 3);
+    gl::depthMask(true);
+    gl::depthFunc(gl::CompareFunc::Less);
 }
 
 void ForwardPipeline::blitToScreen() {
@@ -151,6 +215,11 @@ void ForwardPipeline::render(const SceneView& scene) {
     gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitShadowMapArray);
     gl::functions().glBindTexture(gl::GL_TEXTURE_2D_ARRAY,
                                   csm ? scene.cascades->textureId() : dummyShadowArrayTex_.id());
+    const bool withLook = scene.look && createLook();
+    // The shadow map is read either as plain depth or, with a look, through the comparison of the hardware.
+    gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitShadowMap);
+    gl::functions().glTexParameteri(gl::GL_TEXTURE_2D, gl::GL_TEXTURE_COMPARE_FUNC, gl::GL_LEQUAL);
+    gl::functions().glTexParameteri(gl::GL_TEXTURE_2D, gl::GL_TEXTURE_COMPARE_MODE, withLook ? gl::GL_COMPARE_REF_TO_TEXTURE : gl::GL_NONE);
     auto setShadowUniforms = [&](Program& prog) {
         prog.setUniform("uView", scene.camera->view());
         prog.setUniform(prog.uniformLocation("uShadowMapArray"), kTextureUnitShadowMapArray);
@@ -180,15 +249,24 @@ void ForwardPipeline::render(const SceneView& scene) {
         gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitBrdfLut);
         gl::functions().glBindTexture(gl::GL_TEXTURE_2D, scene.env->brdfLut().id());
     }
+    const Material& standard = withLook ? lookMaterial_ : defaultMaterial_;
+    const Program* prepared = nullptr; // what is the same for the whole picture is set once per change of program
     for (const DrawItem& item : scene.items) {
         int lodLevel = -1;
         const Mesh* mesh = resolveLodMesh(item, scene.camera->eye(), scene.lodEnabled, &lodLevel); // F41
         if (!mesh) continue;
         if (lodLevel >= 0) scene.lastLodLevel = lodLevel;
-        detail::bindItem(defaultMaterial_, item, mesh, item.model, viewProj);
+        detail::bindItem(standard, item, mesh, item.model, viewProj, false);
         Program& prog = const_cast<Program&>(
-            (item.material && item.material->builtinShader) ? defaultMaterial_.program()
-                                                            : (item.material ? *item.material : defaultMaterial_).program());
+            (item.material && item.material->builtinShader) ? standard.program()
+                                                            : (item.material ? *item.material : standard).program());
+        if (&prog == prepared) { mesh->draw(); continue; }
+        prepared = &prog;
+        if (withLook && &prog == &lookMaterial_.program()) {
+            setLookUniforms(prog, scene, n);
+            mesh->draw();
+            continue;
+        }
         prog.setUniform("uCamPos", scene.camera->eye());
         prog.setUniform("uAmbient", scene.ambient);
         prog.setUniform(prog.uniformLocation("uLightCount"), n);
@@ -205,6 +283,12 @@ void ForwardPipeline::render(const SceneView& scene) {
             prog.setUniform("uEnvIntensity", scene.env->intensity);
         }
         mesh->draw();
+    }
+
+    if (withLook && scene.look->sky) drawSky(scene, viewProj);
+    if (withLook) { // others read this map as plain depth
+        gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitShadowMap);
+        gl::functions().glTexParameteri(gl::GL_TEXTURE_2D, gl::GL_TEXTURE_COMPARE_MODE, gl::GL_NONE);
     }
 
     if (target_ && target_->id()) Framebuffer::unbind(Framebuffer::Target::Draw);

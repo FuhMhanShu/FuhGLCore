@@ -296,7 +296,7 @@ bool DeferredPipeline::create(int width, int height, int msaaSamples) {
         // uses the shadow-kit sampling (filter modes, cascade blend, cube + contact shadows)
         const std::string fragSrc = std::string(kLightFragHead) + "#define FUHGL_SHADOW_KIT 1\n" + kLightingUniforms +
                                     kShadowUniforms + kShadowKitUniforms + kShadowFunc + kShadowKitFuncs +
-                                    kEnvUniforms + kPbrFuncs + kLightingLoop + kLightFragTail;
+                                    kEnvUniforms + kPbrFuncs + kLightVector + kLightingLoop + kLightFragTail;
         if (!fs.compile(fragSrc.c_str())) { std::fprintf(stderr, "DeferredPipeline: light FS: %s\n", fs.infoLog().c_str()); return false; }
         lightingMaterial_.program().attach(vs);
         lightingMaterial_.program().attach(fs);

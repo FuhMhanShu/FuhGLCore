@@ -8,6 +8,7 @@
 
 #include "effects.hpp"
 #include "light.hpp"
+#include "forward_look.hpp"
 #include "forward_pipeline.hpp"
 #include "post_chain.hpp"
 #include "shadow.hpp"
@@ -58,13 +59,23 @@ public:
     /// @brief IBL environment for the ambient term (F29); nullptr = flat ambient only.
     void setEnvironment(const Environment* e) { env_ = e; }
 
+    /// @brief Sky, haze, colours and light from above for small graphics chips, see ForwardLook. Works from
+    /// OpenGL 3.1 on. nullptr = the plain picture. With a look, environment and cascades are not used.
+    void setLook(const ForwardLook* look) { hasLook_ = look != nullptr; if (look) look_ = *look; }
+    const ForwardLook* look() const { return hasLook_ ? &look_ : nullptr; }
+
     // --- shadows ---------------------------------------------------------------------
     void enableShadows(int mapSize = 2048);
-    void disableShadows() { shadows_ = false; }
+    void disableShadows() { shadows_ = shadowsKept_ = false; }
     bool shadowsEnabled() const { return shadows_; }
     ShadowMap* shadowMap() { return shadows_ ? &shadowMap_ : nullptr; }
     /// @brief Scene bounds the shadow map covers (center + radius); default origin/10.
     void setShadowSceneBounds(const math::Vec3& center, float radius) { shadowCenter_ = center; shadowRadius_ = radius; }
+    /// @brief Draws the shadow map now, from `casters` only, and keeps it for the next pictures until it is
+    /// called again or disableShadows(). For scenes where drawing every item twice would cost too much: leave
+    /// out the ground and what is far away, and call it every other picture. Needs enableShadows().
+    /// `radius` metres around `center` are covered. False when nothing was drawn.
+    bool drawShadows(const Camera& eye, const std::vector<DrawItem>& casters, const Light& light, const math::Vec3& center, float radius);
     void setShadowStrength(float s) { shadowStrength_ = s; }
     /// @brief Camera depth range the cascades cover (F30); default 0.5 .. 200.
     void setShadowZRange(float zn, float zf) { shadowZNear_ = zn; shadowZFar_ = zf; }
@@ -89,6 +100,8 @@ public:
     /// SSAO/SSR need a G-buffer and are deferred-only — never supported here.
     bool effectSupported(Effect e) const {
         if (e == Effect::Ssao || e == Effect::Ssr) return false;
+        // One depth map needs nothing newer than OpenGL 3.1 (Raspberry Pi 5), unlike the deferred passes.
+        if (e == Effect::Shadows && (glMajor_ > 3 || (glMajor_ == 3 && glMinor_ >= 1))) return true;
         return render::effectSupported(e, glMajor_, glMinor_, hasBindless_, hasCompute_, hasFloatTargets_);
     }
 
@@ -133,6 +146,9 @@ private:
     float fogDensity_ = 0.f;
     const Environment* env_ = nullptr;
     bool shadows_ = false;
+    bool shadowsKept_ = false; ///< drawShadows()
+    bool hasLook_ = false;
+    ForwardLook look_;
     bool csmEnabled_ = false;
     int csmCascades_ = 4;
     float shadowZNear_ = 0.5f, shadowZFar_ = 200.f;

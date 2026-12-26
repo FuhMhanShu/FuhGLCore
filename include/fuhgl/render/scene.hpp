@@ -28,6 +28,8 @@ struct DrawItem {
     const LodMesh* lod = nullptr;        ///< F41: when set, the pipelines pick the level by camera distance
 };
 
+struct ForwardLook;
+
 /// @brief Everything a pipeline needs for one frame.
 struct SceneView {
     const Camera* camera = nullptr;
@@ -66,6 +68,9 @@ struct SceneView {
     float contactShadowThickness = 0.2f;  ///< depth thickness treated as occluder
     int contactShadowSteps = 16;
     gl::GLuint sceneDepthTex = 0;         ///< sampleable G-buffer depth for contact shadows, 0 = off
+    /// Sky, haze, colours and light from above in the forward pass (forward_look.hpp); null = plain. With a
+    /// look, `env` and `cascades` are ignored and shadowMap is read with hardware comparison.
+    const ForwardLook* look = nullptr;
     // --- distance fog (F16) ----------------------------------------------------------
     math::Vec3 fogColor{0.05f, 0.05f, 0.08f};
     float fogDensity = 0.f;                ///< 0 = off; visibility = exp(-density * distance)

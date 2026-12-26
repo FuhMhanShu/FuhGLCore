@@ -26,6 +26,7 @@
 #include "render/post_chain.hpp"
 #include "render/solid.hpp"
 #include "render/pipeline.hpp"
+#include "render/forward_look.hpp"
 #include "render/forward_pipeline.hpp"
 #include "render/deferred.hpp"
 #include "render/forward_renderer.hpp"
