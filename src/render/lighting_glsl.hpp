@@ -123,6 +123,7 @@ vec3 shade(vec3 albedo, float metallic, float roughness, float ao, vec3 N, vec3 
         vec3 L;
         float atten;
         lightVector(i, worldPos, L, atten);
+        if (atten == 0.0) continue; // out of range or outside the cone: adds nothing
         float sh = 1.0;
 #ifdef FUHGL_SHADOW_KIT
         if (uShadowEnabled == 1 && i == uShadowLightIndex)

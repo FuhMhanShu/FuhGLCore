@@ -93,6 +93,9 @@ int main() {
     const unsigned char cSpotFront = renderCenter(fuhgl::render::Light::spot({0.f, 0.5f, 4.f}, {0.f, 0.f, -1.f}, {1.f, 1.f, 1.f}, 50.f, 0.5f, 0.8f));
     const unsigned char cSpotAway = renderCenter(fuhgl::render::Light::spot({0.f, 0.5f, 4.f}, {0.f, 0.f, 1.f}, {1.f, 1.f, 1.f}, 50.f, 0.5f, 0.8f));
     const unsigned char cPoint = renderCenter(fuhgl::render::Light::point({0.f, 0.5f, 4.f}, {1.f, 1.f, 1.f}, 50.f));
+    // The front face is 3 units away: a light with a shorter range is skipped and leaves the ambient term alone.
+    const unsigned char cPointFar = renderCenter(fuhgl::render::Light::point({0.f, 0.5f, 4.f}, {1.f, 1.f, 1.f}, 50.f, 2.f));
+    const unsigned char cPointReach = renderCenter(fuhgl::render::Light::point({0.f, 0.5f, 4.f}, {1.f, 1.f, 1.f}, 50.f, 20.f));
     std::fprintf(stderr, "gl_smoke_lights: dirFront=%d dirSide=%d spotFront=%d spotAway=%d point=%d\n",
                  cDirFront, cDirSide, cSpotFront, cSpotAway, cPoint);
 
@@ -101,6 +104,8 @@ int main() {
     expect(cSpotFront > 200, "spot aimed at the front face lights the center");
     expect(cSpotAway < 60, "spot aimed away: center outside the cone stays dark");
     expect(cPoint > 200, "point light in front of the box lights the center");
+    expect(cPointFar == cSpotAway, "point light out of range leaves exactly the ambient term");
+    expect(cPointReach > 200, "point light within its range lights the center");
     expect(fuhgl::gl::lastError() == fuhgl::gl::Error::NoError, "no GL errors");
 
     if (g_failures) {
