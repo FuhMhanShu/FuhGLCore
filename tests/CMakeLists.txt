@@ -269,7 +269,7 @@ if(APPLE)
     add_executable(fuhgl_window_cocoa_drag window_cocoa_drag.mm)
     target_link_libraries(fuhgl_window_cocoa_drag PRIVATE fuhglcore "-framework Cocoa")
     add_test(NAME window_cocoa_drag COMMAND fuhgl_window_cocoa_drag)
-    set_tests_properties(window_cocoa_drag PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+    set_tests_properties(window_cocoa_drag PROPERTIES LABELS "gl_context" SKIP_RETURN_CODE 77 TIMEOUT 60)
 endif()
 
 # Sculpted CSG models with skeleton (CPU only).
