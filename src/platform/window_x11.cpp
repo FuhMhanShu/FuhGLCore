@@ -47,6 +47,8 @@ struct X11Api {
     XSendEventFn XSendEvent = nullptr;
     XCheckTypedWindowEventFn XCheckTypedWindowEvent = nullptr;
     XFlushFn XFlush = nullptr;
+    XSyncFn XSync = nullptr;
+    XSetErrorHandlerFn XSetErrorHandler = nullptr;
     XCreateFontCursorFn XCreateFontCursor = nullptr;
     XDefineCursorFn XDefineCursor = nullptr;
     XFreeCursorFn XFreeCursor = nullptr;
@@ -62,6 +64,11 @@ struct X11Api {
     GlXSwapIntervalSGIFn glXSwapIntervalSGI = nullptr;
     bool loaded = false;
 };
+
+// A driver that lacks the requested GL version answers with an X error (e.g. GLXBadFBConfig on the Raspberry Pi).
+// Xlib's default handler ends the program, so context creation runs with this one and tries the next version.
+bool gContextError = false;
+int onContextError(Display*, XErrorEvent*) { gContextError = true; return 0; }
 
 template <typename T>
 void load(void* lib, const char* name, T& out) {
@@ -102,6 +109,8 @@ bool loadX11Api(X11Api& api) {
     load(api.libX11, "XSendEvent", api.XSendEvent);
     load(api.libX11, "XCheckTypedWindowEvent", api.XCheckTypedWindowEvent);
     load(api.libX11, "XFlush", api.XFlush);
+    load(api.libX11, "XSync", api.XSync);
+    load(api.libX11, "XSetErrorHandler", api.XSetErrorHandler);
     load(api.libX11, "XCreateFontCursor", api.XCreateFontCursor);
     load(api.libX11, "XDefineCursor", api.XDefineCursor);
     load(api.libX11, "XFreeCursor", api.XFreeCursor);
@@ -339,6 +348,12 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
 
     // Create the GL context: requested version, then (PI-2) the configured minimum version,
     // then the legacy glXCreateContext below.
+    const bool trapErrors = api.XSync && api.XSetErrorHandler;
+    XErrorHandler previousHandler = nullptr;
+    if (trapErrors) {
+        api.XSync(impl_->display, 0); // earlier errors still go to the previous handler
+        previousHandler = api.XSetErrorHandler(onContextError);
+    }
     const auto chain = contextRequestChain(hints);
     for (std::size_t i = 0; api.glXCreateContextAttribsARB && i < chain.size() && !impl_->context; ++i) {
         const ContextRequest& r = chain[i];
@@ -352,7 +367,13 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
                                                                       : GLX_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB;
         }
         attribs[n++] = GLX_NONE;
+        gContextError = false;
         impl_->context = api.glXCreateContextAttribsARB(impl_->display, impl_->fbConfig, nullptr, 1, attribs);
+        if (trapErrors) api.XSync(impl_->display, 0); // the error arrives with the server's answer
+        if (gContextError && impl_->context) {
+            api.glXDestroyContext(impl_->display, impl_->context);
+            impl_->context = nullptr;
+        }
         if (impl_->context) {
             obtained_ = r;
             fellBack_ = i > 0;
@@ -365,6 +386,10 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
             api.XFree(vis2);
             fellBack_ = true; // legacy context, version unknown (obtained_ stays zero)
         }
+    }
+    if (trapErrors) {
+        api.XSync(impl_->display, 0);
+        api.XSetErrorHandler(previousHandler);
     }
     if (!impl_->context) return false;
     if (fellBack_) std::fprintf(stderr, "[fuhgl] GL %d.%d context not available, using %d.%d\n", hints.glMajor, hints.glMinor, obtained_.major, obtained_.minor);
