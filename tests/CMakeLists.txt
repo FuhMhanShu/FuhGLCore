@@ -263,6 +263,15 @@ if(UNIX AND NOT APPLE AND NOT FUHGL_LINUX_BACKEND STREQUAL "EGL")
     set_tests_properties(window_x11_drop PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
+# Motion while a mouse button is held (macOS only; SKIPs without a window server).
+if(APPLE)
+    enable_language(OBJCXX)
+    add_executable(fuhgl_window_cocoa_drag window_cocoa_drag.mm)
+    target_link_libraries(fuhgl_window_cocoa_drag PRIVATE fuhglcore "-framework Cocoa")
+    add_test(NAME window_cocoa_drag COMMAND fuhgl_window_cocoa_drag)
+    set_tests_properties(window_cocoa_drag PROPERTIES LABELS "gl_context" SKIP_RETURN_CODE 77 TIMEOUT 60)
+endif()
+
 # Sculpted CSG models with skeleton (CPU only).
 add_executable(fuhgl_test_sculpt test_sculpt.cpp)
 target_link_libraries(fuhgl_test_sculpt PRIVATE fuhglcore)

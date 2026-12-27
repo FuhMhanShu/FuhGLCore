@@ -309,6 +309,8 @@ void Window::pollEvents() {
                     }
                     break;
                 }
+                // While a button is held AppKit reports motion as "dragged", never as "moved".
+                case NSEventTypeLeftMouseDragged: case NSEventTypeRightMouseDragged: case NSEventTypeOtherMouseDragged:
                 case NSEventTypeMouseMoved: {
                     if (impl_->cursor) [impl_->cursor set];
                     if (impl_->onCursorPos) {

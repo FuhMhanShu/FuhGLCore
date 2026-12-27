@@ -9,6 +9,9 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Fixed
 
+- macOS: the cursor callback also fires while a mouse button is held (AppKit sends `LeftMouseDragged`, `RightMouseDragged`,
+  `OtherMouseDragged` instead of `MouseMoved`). Until now nothing could be dragged on a Mac: sliders, selections, turning a
+  camera. Test `window_cocoa_drag`.
 - X11: when the driver refuses the requested GL version with an X error, `Window::create()` now tries the
   configured minimum version instead of ending the program (`GLXBadFBConfig` on the Raspberry Pi 5).
 
