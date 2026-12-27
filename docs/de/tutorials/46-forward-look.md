@@ -38,6 +38,12 @@ renderer.render(camera, items, width, height);
   immer mit der Matrix, mit der gezeichnet wurde, darum schwimmt nichts.
 - `Effect::Shadows` gibt es im Forward-Renderer ab OpenGL 3.1, alle anderen Grenzen bleiben.
 
+## Wind und Figuren
+
+`render::tagSway(mesh, bend)` kennzeichnet ein Mesh als Pflanze (Baum etwa 0,15, Busch 0,5, Gras 1,5). `look.wind` mit `windX`/`windZ` biegt sie,
+Böen laufen als Wellen durch einen Wald, und `look.pushes` (Position, Radius) drückt Büsche vor bis zu acht Figuren zur Seite. `look.seconds`
+bewegt alles. Die Kennzeichnung steht in den Texturkoordinaten: Pflanzen lassen sich zu einem Mesh zusammenfassen, aber nicht texturieren.
+
 ## Test
 
 `gl_smoke_forward_look` prüft jeden Teil einzeln, dass ein neutraler Look so hell ist wie das schlichte Bild und dass Abschalten das alte Bild

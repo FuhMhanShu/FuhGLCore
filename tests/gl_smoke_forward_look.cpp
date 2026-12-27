@@ -137,6 +137,32 @@ int main() {
     show("look");
     expect(std::abs(pixel(behind).x - pixel(lit).x) < 6.f, "shadows off");
 
+    { // wind bends what is marked, a figure pushes it aside, everything else stands still
+        const auto picture = [&](const render::Mesh& mesh, float wind, bool figure) {
+            render::ForwardLook windy;
+            windy.wind = wind; windy.seconds = 1.f;
+            if (figure) { windy.pushCount = 1; windy.pushes[0] = {-0.6f, 0.f, -4.f, 1.6f}; }
+            r.setLook(&windy);
+            r.render(cam, {{&mesh, nullptr, math::translate({0.f, 0.f, -4.f})}}, W, H);
+            r.target()->bind();
+            std::vector<unsigned char> all(std::size_t(W * H * 4));
+            gl::readPixels(0, 0, W, H, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, all.data());
+            Framebuffer::unbind();
+            return all;
+        };
+        render::MeshData blade;
+        for (const float x : {-0.4f, 0.4f}) for (const float y : {0.f, 3.f}) blade.vertices.insert(blade.vertices.end(), {x, y, 0.f, 0.f, 0.f, 1.f, 1.f, 1.f, 1.f, 0.f, 0.f});
+        blade.indices = {0, 2, 3, 0, 3, 1};
+        render::Mesh stiff, plant;
+        stiff.setMeshData(blade);
+        render::tagSway(blade, 0.6f);
+        plant.setMeshData(blade);
+        expect(picture(stiff, 1.f, true) == picture(stiff, 0.f, false), "unmarked meshes ignore wind and figures");
+        expect(picture(plant, 0.f, false) == picture(stiff, 0.f, false), "without wind a plant stands as it is");
+        expect(picture(plant, 1.f, false) != picture(plant, 0.f, false), "wind bends a plant");
+        expect(picture(plant, 0.f, true) != picture(plant, 0.f, false), "a figure pushes a plant aside");
+    }
+
     r.setLook(nullptr);
     r.render(cam, items, W, H);
     show("look");

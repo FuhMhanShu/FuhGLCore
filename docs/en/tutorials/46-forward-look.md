@@ -39,6 +39,12 @@ renderer.render(camera, items, width, height);
   frame: the map is always read with the matrix it was drawn with, so nothing swims.
 - `Effect::Shadows` of the forward renderer is available from OpenGL 3.1 on; all other gates are unchanged.
 
+## Wind and figures
+
+`render::tagSway(mesh, bend)` marks a mesh as a plant (tree about 0.15, bush 0.5, grass 1.5). `look.wind` with `windX`/`windZ` bends it, gusts run
+through a wood as waves, and `look.pushes` (position, radius) bends bushes away from up to eight figures. `look.seconds` moves it all. The mark
+sits in the texture coordinates: plants can be merged into one mesh, but not textured.
+
 ## Test
 
 `gl_smoke_forward_look` checks every part on its own, that a neutral look is as bright as the plain picture, and that turning it off

@@ -7,6 +7,11 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `ForwardLook::wind` and `pushes`, `render::tagSway()`: plants bend in the wind and make way for figures in the forward pass,
+  computed per vertex, also on OpenGL 3.1. Meshes without the mark stay as they were.
+
 ### Fixed
 
 - macOS: the cursor callback also fires while a mouse button is held (AppKit sends `LeftMouseDragged`, `RightMouseDragged`,
