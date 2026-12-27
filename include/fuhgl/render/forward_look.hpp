@@ -6,7 +6,11 @@
 
 #include "../math/vec.hpp"
 
+#include <cstddef>
+
 namespace fuhgl::render {
+
+struct MeshData;
 
 /// @brief Look of an outdoor scene in the forward pass. All colours are display values like those of the
 /// materials. Every part can be left out on its own; without any of them give the renderer no look at all.
@@ -33,6 +37,17 @@ struct ForwardLook {
     float exposure = 1.f, contrast = 1.f, saturation = 1.f; ///< bright values run out softly instead of clipping
     // --- shadows ---
     int shadowTaps = 4;                   ///< 4 = soft edge, 1 = cheapest; each is filtered by the hardware
+    // --- wind: moves what tagSway() marked, see there ---
+    float windX = 1.f, windZ = 0.f;       ///< direction it blows toward, normalized
+    float wind = 0.f;                     ///< 0 = still, 0.4 = breeze, 1 = strong, 1.6 = storm
+    static constexpr int maxPushes = 8;
+    math::Vec4 pushes[maxPushes]{};       ///< figures that bend what they walk through: position (feet), radius
+    int pushCount = 0;
 };
+
+/// @brief Marks the vertices `first`.. of `mesh` as a plant that stands at height `base` of the mesh: a ForwardLook with
+/// wind bends it, more the higher a vertex is. `bend`: tree about 0.15, bush 0.5, grass 1.5; from 0.3 on figures push it
+/// aside. The mark sits in the texture coordinates, so meshes can be merged and moved afterwards, but not textured.
+void tagSway(MeshData& mesh, float bend, float base = 0.f, std::size_t first = 0);
 
 } // namespace fuhgl::render

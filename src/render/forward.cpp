@@ -7,6 +7,8 @@
 #include "lighting_glsl.hpp"
 #include "pipeline_internal.hpp"
 
+#include <string>
+
 #include "fuhgl/gl/state.hpp"
 
 namespace fuhgl::render {
@@ -21,13 +23,35 @@ layout(location = 4) in mat4 aInstanceModel; // F24 instancing (unused when uIns
 uniform mat4 uModel;
 uniform mat4 uViewProj;
 uniform int uInstanced;
+uniform vec4 uSway;     // wind: direction x, z, strength, seconds
+uniform vec4 uPush[8];  // figures: position, radius
+uniform int uPushCount;
 out vec3 vWorldPos;
 out vec3 vNormal;
 out vec3 vColor;
 out vec2 vUV;
+// Plants marked by tagSway(): uv = height above the foot + 4096, bend.
+vec3 swayed(vec3 p, float h, float bend) {
+    float k = bend * h * h / (1.0 + h);
+    float along = dot(p.xz, uSway.xy), t = uSway.w;
+    float gust = 0.7 + 0.3 * sin(along * 0.16 - t * 1.7) + 0.2 * sin(t * 0.61 + p.x * 0.05); // waves that run with the wind
+    float beat = sin(t * 1.9 + p.x * 0.173 + p.z * 0.241);
+    float flutter = 0.22 * sin(t * 6.1 + dot(p, vec3(1.3, 0.9, 1.7)));
+    vec2 o = (uSway.xy * (gust * (0.55 + 0.45 * beat)) + vec2(-uSway.y, uSway.x) * (flutter + 0.2 * beat)) * (uSway.z * k);
+    if (bend >= 0.3)
+        for (int i = 0; i < uPushCount; ++i) {
+            vec2 d = p.xz - uPush[i].xz;
+            float r = uPush[i].w, away = length(d);
+            if (away < r && abs(p.y - uPush[i].y) < 4.0) o += d / max(away, 0.05) * ((r - away) * min(h, 1.0) * 0.8);
+        }
+    float far = length(o), most = 0.8 * h;
+    if (far > most) { o *= most / far; far = most; }
+    return vec3(p.x + o.x, p.y - far * far / (2.0 * max(h, 0.05)), p.z + o.y);
+}
 void main() {
     mat4 model = (uInstanced == 1) ? (uModel * aInstanceModel) : uModel;
     vec4 wp = model * vec4(aPos, 1.0);
+    if (aUV.x > 4000.0 && uSway.z + float(uPushCount) > 0.0) wp.xyz = swayed(wp.xyz, max(aUV.x - 4096.0, 0.0), aUV.y);
     vWorldPos = wp.xyz;
     vNormal = mat3(model) * aNormal;
     vColor = aColor;
@@ -136,6 +160,14 @@ void setSkyUniforms(Program& prog, const ForwardLook& look) {
 }
 } // namespace
 
+void tagSway(MeshData& mesh, float bend, float base, std::size_t first) {
+    for (std::size_t v = first; v < mesh.vertexCount(); ++v) {
+        float* at = &mesh.vertices[v * MeshData::kFloatsPerVertex];
+        at[9] = 4096.f + (at[1] > base ? at[1] - base : 0.f);
+        at[10] = bend;
+    }
+}
+
 void ForwardPipeline::setLookUniforms(Program& prog, const SceneView& scene, int lights) const {
     const ForwardLook& look = *scene.look;
     setSkyUniforms(prog, look);
@@ -150,6 +182,10 @@ void ForwardPipeline::setLookUniforms(Program& prog, const SceneView& scene, int
     prog.setUniform("uShadowEnabled", scene.shadowMap ? (look.shadowTaps > 1 ? 4 : 1) : 0);
     prog.setUniform("uShadowLightIndex", scene.shadowLightIndex);
     prog.setUniform("uShadowStrength", scene.shadowStrength);
+    prog.setUniform("uSway", math::Vec4{look.windX, look.windZ, look.wind, look.seconds});
+    const int pushes = look.pushCount < 0 ? 0 : look.pushCount > ForwardLook::maxPushes ? ForwardLook::maxPushes : look.pushCount;
+    prog.setUniform("uPushCount", pushes);
+    for (int i = 0; i < pushes; ++i) prog.setUniform(("uPush[" + std::to_string(i) + "]").c_str(), look.pushes[i]);
 }
 
 void ForwardPipeline::drawSky(const SceneView& scene, const math::Mat4& viewProj) {
