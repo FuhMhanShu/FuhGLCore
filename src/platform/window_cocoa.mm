@@ -327,7 +327,9 @@ void Window::pollEvents() {
                     break;
             }
             // AppKit applies resize/backing changes while dispatching events.
-            [NSApp sendEvent:ev];
+            // Keys are delivered above. Passed on, Esc would leave fullscreen (AppKit's cancelOperation:) and others
+            // would beep. Shortcuts with Command still belong to the system and the menu bar.
+            if (ev.type != NSEventTypeKeyDown || (ev.modifierFlags & NSEventModifierFlagCommand)) [NSApp sendEvent:ev];
             impl_->synchronizeDrawable();
         }
         // A resize or screen change can also arrive without a queued NSEvent.
