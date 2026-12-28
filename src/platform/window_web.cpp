@@ -277,6 +277,9 @@ void Window::setTitle(std::string_view title) {
     const std::string copy(title);
     EM_ASM({ document.title = UTF8ToString($0); }, copy.c_str());
 }
+// Browsers only allow it from inside a click handler of the page.
+bool Window::setFullscreen(bool) { return false; }
+bool Window::fullscreen() const { return false; }
 void Window::setResizeCallback(ResizeCallback cb) { if (impl_) impl_->resize = std::move(cb); }
 void Window::setKeyCallback(KeyCallback cb) { if (impl_) impl_->key = std::move(cb); }
 void Window::setMouseButtonCallback(MouseButtonCallback cb) { if (impl_) impl_->button = std::move(cb); }

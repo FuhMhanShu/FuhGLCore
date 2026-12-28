@@ -26,6 +26,8 @@ int Window::framebufferWidth() const { return 0; }
 int Window::framebufferHeight() const { return 0; }
 double Window::time() const { return 0.0; }
 void Window::setTitle(std::string_view) {}
+bool Window::setFullscreen(bool) { return false; }
+bool Window::fullscreen() const { return false; }
 void Window::setResizeCallback(ResizeCallback) {}
 void Window::setKeyCallback(KeyCallback) {}
 void Window::setMouseButtonCallback(MouseButtonCallback) {}

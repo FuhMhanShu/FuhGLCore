@@ -177,6 +177,7 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
         // ARC/PIMPL owns this window until destroy(). AppKit must not release
         // it independently when the user clicks the red close button.
         [impl_->window setReleasedWhenClosed:NO];
+        if (hints.resizable) [impl_->window setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
         [impl_->window setTitle:[NSString stringWithUTF8String:t.c_str()]];
         [impl_->window setAcceptsMouseMovedEvents:YES];
         FuhglGLView* glView = [[FuhglGLView alloc] initWithFrame:frame pixelFormat:format];
@@ -355,6 +356,17 @@ void Window::setTitle(std::string_view title) {
     if (!impl_->window) return;
     std::string t(title);
     [impl_->window setTitle:[NSString stringWithUTF8String:t.c_str()]];
+}
+
+bool Window::fullscreen() const {
+    return impl_->window && ([impl_->window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+}
+
+bool Window::setFullscreen(bool on) {
+    if (!impl_->window || !([impl_->window collectionBehavior] & NSWindowCollectionBehaviorFullScreenPrimary)) return false;
+    // AppKit animates into a space of its own; synchronizeDrawable() reports the size as it changes.
+    if (on != fullscreen()) [impl_->window toggleFullScreen:nil];
+    return true;
 }
 
 void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }

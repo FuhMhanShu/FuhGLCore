@@ -57,5 +57,6 @@ void runContextChainTests() {
         Window w;
         CHECK((w.contextRequest() == ContextRequest{}));
         CHECK(!w.usedVersionFallback());
+        CHECK(!w.setFullscreen(true) && !w.fullscreen());
     }
 }
