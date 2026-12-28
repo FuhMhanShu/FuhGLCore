@@ -32,6 +32,9 @@ struct Window::Impl {
     bool open = false;
     bool closeRequested = false;
     std::chrono::steady_clock::time_point startTime;
+    bool fullscreen = false;
+    LONG_PTR windowedStyle = 0;            // before setFullscreen(true)
+    WINDOWPLACEMENT windowedPlace{};
 
     ResizeCallback onResize;
     KeyCallback onKey;
@@ -186,6 +189,11 @@ void registerClass(HINSTANCE inst) {
     done = true;
 }
 
+std::wstring wide(std::string_view utf8) {
+    const std::u16string text = textutil::utf8ToUtf16(utf8);
+    return {text.begin(), text.end()};
+}
+
 } // namespace
 
 Window::Window() : impl_(std::make_unique<Impl>()) {}
@@ -198,7 +206,7 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
     HINSTANCE inst = GetModuleHandleW(nullptr);
     registerClass(inst);
 
-    std::wstring wtitle(title.begin(), title.end());
+    const std::wstring wtitle = wide(title);
     DWORD style = WS_OVERLAPPEDWINDOW;
     if (!hints.resizable) style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
 
@@ -278,6 +286,7 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
     impl_->height = height;
     impl_->open = true;
     impl_->closeRequested = false;
+    impl_->fullscreen = false;
     impl_->startTime = std::chrono::steady_clock::now();
 
     ShowWindow(impl_->hwnd, SW_SHOW);
@@ -343,8 +352,32 @@ double Window::time() const {
 
 void Window::setTitle(std::string_view title) {
     if (!impl_->hwnd) return;
-    std::wstring w(title.begin(), title.end());
-    SetWindowTextW(impl_->hwnd, w.c_str());
+    SetWindowTextW(impl_->hwnd, wide(title).c_str());
+}
+
+bool Window::fullscreen() const { return impl_->fullscreen; }
+
+bool Window::setFullscreen(bool on) {
+    if (!impl_->hwnd) return false;
+    if (on == impl_->fullscreen) return true;
+    if (on) {
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
+        impl_->windowedPlace.length = sizeof(impl_->windowedPlace);
+        if (!GetMonitorInfoW(MonitorFromWindow(impl_->hwnd, MONITOR_DEFAULTTONEAREST), &monitor) ||
+            !GetWindowPlacement(impl_->hwnd, &impl_->windowedPlace)) return false;
+        impl_->windowedStyle = GetWindowLongPtrW(impl_->hwnd, GWL_STYLE);
+        impl_->fullscreen = true;
+        SetWindowLongPtrW(impl_->hwnd, GWL_STYLE, (impl_->windowedStyle & ~LONG_PTR(WS_OVERLAPPEDWINDOW)) | LONG_PTR(WS_POPUP));
+        const RECT& r = monitor.rcMonitor;
+        SetWindowPos(impl_->hwnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    } else {
+        impl_->fullscreen = false;
+        SetWindowLongPtrW(impl_->hwnd, GWL_STYLE, impl_->windowedStyle);
+        SetWindowPlacement(impl_->hwnd, &impl_->windowedPlace);
+        SetWindowPos(impl_->hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    }
+    return true;
 }
 
 void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }

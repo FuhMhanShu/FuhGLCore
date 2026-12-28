@@ -678,6 +678,10 @@ void Window::setTitle(std::string_view title) {
     }
 }
 
+// Not on this backend: xdg_toplevel's request table above is incomplete. The X11 backend covers Wayland desktops through XWayland.
+bool Window::setFullscreen(bool) { return false; }
+bool Window::fullscreen() const { return false; }
+
 void Window::setCharCallback(CharCallback cb) { impl_->onChar = std::move(cb); }
 void Window::setDropCallback(DropCallback cb) { impl_->onDrop = std::move(cb); } // never fires (no drag and drop on this backend)
 bool Window::setClipboardText(std::string_view utf8) { impl_->clipboard.assign(utf8); return true; } // in-process

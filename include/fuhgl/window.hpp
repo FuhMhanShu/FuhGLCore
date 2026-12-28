@@ -156,7 +156,13 @@ public:
     int framebufferHeight() const;
     /// @brief Seconds since create().
     double time() const;
-    void setTitle(std::string_view title);
+    void setTitle(std::string_view title); ///< UTF-8
+    /// @brief Borderless fullscreen on the monitor the window is on, and back to the size and place before.
+    /// The screen resolution never changes; the new size arrives through the resize callback.
+    /// @return false when that is not possible: EGL backend (surfaceless, Wayland), browser, or X11 without a window manager.
+    bool setFullscreen(bool on);
+    /// @brief What setFullscreen() asked for last; on macOS what the window is (the green button counts too).
+    bool fullscreen() const;
 
     void setResizeCallback(ResizeCallback cb);
     void setKeyCallback(KeyCallback cb);

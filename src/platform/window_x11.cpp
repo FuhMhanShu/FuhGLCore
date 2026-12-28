@@ -181,6 +181,7 @@ struct Window::Impl {
     bool open = false;
     bool closeRequested = false;
     std::chrono::steady_clock::time_point startTime;
+    bool fullscreen = false;
 
     ResizeCallback onResize;
     KeyCallback onKey;
@@ -273,6 +274,17 @@ struct Window::Impl {
     }
 };
 
+namespace {
+/// XStoreName is Latin-1 at best; window managers read this one for everything else.
+void nameUtf8(Window::Impl& w, std::string_view title) {
+    if (!w.api.XChangeProperty) return;
+    w.api.XChangeProperty(w.display, w.window, w.api.XInternAtom(w.display, "_NET_WM_NAME", 0),
+                          w.api.XInternAtom(w.display, "UTF8_STRING", 0), 8, X11_PropModeReplace,
+                          reinterpret_cast<const unsigned char*>(title.data()), static_cast<int>(title.size()));
+}
+
+} // namespace
+
 Window::Window() : impl_(std::make_unique<Impl>()) {}
 Window::~Window() { destroy(); }
 Window::Window(Window&&) noexcept = default;
@@ -318,6 +330,8 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
 
     std::string titleStr(title);
     api.XStoreName(impl_->display, impl_->window, titleStr.c_str());
+    nameUtf8(*impl_, title);
+    impl_->fullscreen = false;
     api.XSelectInput(impl_->display, impl_->window, swa.event_mask);
     impl_->wmDelete = api.XInternAtom(impl_->display, "WM_DELETE_WINDOW", 0);
     api.XSetWMProtocols(impl_->display, impl_->window, &impl_->wmDelete, 1);
@@ -570,7 +584,44 @@ void Window::setTitle(std::string_view title) {
     if (impl_->display && impl_->window) {
         std::string s(title);
         impl_->api.XStoreName(impl_->display, impl_->window, s.c_str());
+        nameUtf8(*impl_, title);
     }
+}
+
+bool Window::fullscreen() const { return impl_->fullscreen; }
+
+bool Window::setFullscreen(bool on) {
+    auto& api = impl_->api;
+    if (!impl_->display || !impl_->window || !api.XSendEvent || !api.XGetWindowProperty) return false;
+    const XWindow root = api.XRootWindow(impl_->display, api.XDefaultScreen(impl_->display));
+    const Atom wanted = api.XInternAtom(impl_->display, "_NET_WM_STATE_FULLSCREEN", 0);
+    // Only a window manager can do it (EWMH); it lists what it knows on the root window.
+    bool known = false;
+    {
+        Atom type = 0;
+        int format = 0;
+        unsigned long count = 0, rest = 0;
+        unsigned char* data = nullptr;
+        if (api.XGetWindowProperty(impl_->display, root, api.XInternAtom(impl_->display, "_NET_SUPPORTED", 0), 0, 4096, 0, X11_XA_ATOM,
+                                   &type, &format, &count, &rest, &data) == 0 && data && format == 32)
+            for (unsigned long i = 0; i < count; ++i) known = known || reinterpret_cast<const Atom*>(data)[i] == wanted;
+        if (data) api.XFree(data);
+    }
+    if (!known) return false;
+    if (on == impl_->fullscreen) return true;
+    XEvent ask{};
+    ask.xclient.type = X11_ClientMessage;
+    ask.xclient.window = impl_->window;
+    ask.xclient.message_type = api.XInternAtom(impl_->display, "_NET_WM_STATE", 0);
+    ask.xclient.format = 32;
+    ask.xclient.data.l[0] = on ? 1 : 0; // _NET_WM_STATE_ADD / _REMOVE
+    ask.xclient.data.l[1] = static_cast<long>(wanted);
+    ask.xclient.data.l[3] = 1; // from a normal application
+    constexpr long redirectAndNotify = (1L << 20) | (1L << 19); // SubstructureRedirectMask | SubstructureNotifyMask
+    if (!api.XSendEvent(impl_->display, root, 0, redirectAndNotify, &ask)) return false;
+    if (api.XFlush) api.XFlush(impl_->display);
+    impl_->fullscreen = on;
+    return true;
 }
 
 bool Window::setClipboardText(std::string_view utf8) {
