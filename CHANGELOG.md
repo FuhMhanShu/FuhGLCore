@@ -9,11 +9,13 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- `fuhgl/gamepad.hpp`: `Gamepads::poll()` reads game controllers on Linux (evdev), Windows (XInput) and macOS (GameController).
 - `ForwardLook::wind` and `pushes`, `render::tagSway()`: plants bend in the wind and make way for figures in the forward pass,
   computed per vertex, also on OpenGL 3.1. Meshes without the mark stay as they were.
 
 ### Fixed
 
+- macOS: Esc no longer leaves fullscreen; keys go to the callbacks alone, shortcuts with Command still reach the system.
 - macOS: the cursor callback also fires while a mouse button is held (AppKit sends `LeftMouseDragged`, `RightMouseDragged`,
   `OtherMouseDragged` instead of `MouseMoved`). Until now nothing could be dragged on a Mac: sliders, selections, turning a
   camera. Test `window_cocoa_drag`.

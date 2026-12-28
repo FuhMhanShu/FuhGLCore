@@ -27,6 +27,7 @@ library gives you safe, modern-C++ handles for GL objects:
 | Native window + GL context | `fuhgl::Window` | [01](en/tutorials/01-window-and-first-triangle.md) |
 | Text input, clipboard, cursor shapes, file drop | `Window::setCharCallback()`, `setClipboardText()`, `setDropCallback()` | [01](en/tutorials/01-window-and-first-triangle.md) |
 | Fullscreen | `Window::setFullscreen()`, `fullscreen()`; the new size arrives in the resize callback | [01](en/tutorials/01-window-and-first-triangle.md) |
+| Gamepads on Windows, Linux, macOS | `fuhgl::Gamepads::poll()`, `padStick()` (F59) | — |
 | Framework entry point (window + loop + delta-time) | `fuhgl::App` (F55) | [Raspberry Pi guide](RASPBERRY_PI.md) |
 | Platform auto-detection + presets (Pi/Desktop/Headless) | `fuhgl::detectPlatformProfile()` (F54) | [Raspberry Pi guide](RASPBERRY_PI.md) |
 | GLES context path (EGL backend) | `WindowHints::api = GlApi::Gles` (F56) | [Raspberry Pi guide](RASPBERRY_PI.md) |
