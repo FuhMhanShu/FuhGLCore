@@ -32,3 +32,4 @@ void runWindowTextTests();
 void runPlatformTests();
 void runAppTests();
 void runSceneBuilderTests();
+void runGamepadTests();

@@ -30,6 +30,7 @@ add_executable(fuhgl_tests
     test_platform.cpp
     test_app.cpp
     test_scene_builder.cpp
+    test_gamepad.cpp
 )
 target_link_libraries(fuhgl_tests PRIVATE fuhglcore)
 add_test(NAME fuhgl_tests COMMAND fuhgl_tests)

@@ -118,6 +118,7 @@ add_library(fuhglcore STATIC
     src/render/sculpt.cpp
     src/render/text.cpp
     src/render/wireframe.cpp
+    src/platform/gamepad.cpp
 )
 add_library(FuhGLCore::fuhglcore ALIAS fuhglcore)
 
@@ -137,9 +138,9 @@ if(WIN32)
     target_sources(fuhglcore PRIVATE src/platform/window_win32.cpp)
     target_link_libraries(fuhglcore PUBLIC user32 gdi32 opengl32 shell32)
 elseif(APPLE)
-    target_sources(fuhglcore PRIVATE src/platform/window_cocoa.mm)
-    target_link_libraries(fuhglcore PUBLIC "-framework Cocoa" "-framework OpenGL")
-    set_source_files_properties(src/platform/window_cocoa.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_sources(fuhglcore PRIVATE src/platform/window_cocoa.mm src/platform/gamepad_apple.mm)
+    target_link_libraries(fuhglcore PUBLIC "-framework Cocoa" "-framework OpenGL" "-framework GameController")
+    set_source_files_properties(src/platform/window_cocoa.mm src/platform/gamepad_apple.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 elseif(UNIX)
     # Linux window backend: X11 (default) or EGL (Wayland window / surfaceless headless)
     set(FUHGL_LINUX_BACKEND "X11" CACHE STRING "Linux window backend: X11 or EGL")
