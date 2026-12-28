@@ -81,6 +81,20 @@ library gives you safe, modern-C++ handles for GL objects:
 
 ![isometric skybox](images/tutorial-isometric-skybox.png)
 
+## Worn surfaces
+
+A forward-lit mesh can thin out along its own texture, for old roads, walls or carpets. No extra shader, map or
+blending: a vertex colour with **blue below -0.5** (use -1) switches it on.
+
+| Channel | Meaning |
+| --- | --- |
+| red | brightness, takes the place of the vertex colour |
+| green | how much is left, 0..1; low values keep only what is bright in the texture (the stones, not the joints) |
+| blue | -1 |
+
+The texture's brightness also bends the normal (bump mapping without a normal map). Pixels are discarded, so
+draw the surface a little above the ground that shows through. All other meshes look as before.
+
 ## Error handling
 
 No exceptions: fallible operations return `bool` and expose an info log

@@ -80,8 +80,22 @@ constexpr const char* kForwardFragTail = R"GLSL(
 out vec4 FragColor;
 void main() {
     vec3 albedo = uAlbedo * vColor;
+    if (vColor.b < -0.5) { // worn surface: r = brightness, g = how much is left; the dark joints go first
+        float h = uUseTex == 1 ? clamp(dot(texture(uMatTex, vUV).rgb, vec3(0.4)), 0.0, 1.0) : 1.0;
+        float need = (1.0 - vColor.g) * 1.05;
+        if (h < need || vColor.g < 0.02) discard;
+        float dirt = (1.0 - smoothstep(0.0, 0.22, h - need)) * smoothstep(0.0, 0.25, need);
+        albedo = uAlbedo * vColor.r * mix(vec3(1.0), vec3(0.50, 0.40, 0.28), dirt);
+    }
     if (uUseTex == 1) albedo *= texture(uMatTex, vUV).rgb;
     vec3 N = normalize(vNormal);
+    if (vColor.b < -0.5 && uUseTex == 1) { // bump mapping without a map: the texture's brightness is its height
+        float b = dot(texture(uMatTex, vUV).rgb, vec3(0.6));
+        vec3 px = dFdx(vWorldPos), py = dFdy(vWorldPos), r1 = cross(py, N), r2 = cross(N, px);
+        float det = dot(px, r1);
+        vec3 grad = sign(det) * (dFdx(b) * r1 + dFdy(b) * r2) * 0.11;
+        N = normalize(abs(det) * N - grad);
+    }
     vec3 V = normalize(uCamPos - vWorldPos);
     vec3 lit = shade(albedo, uMetallic, uRoughness, uAo, N, vWorldPos, V) + uEmissive;
     if (uFogDensity > 0.0) {
