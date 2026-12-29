@@ -37,6 +37,8 @@ struct ForwardLook {
     float exposure = 1.f, contrast = 1.f, saturation = 1.f; ///< bright values run out softly instead of clipping
     // --- shadows ---
     int shadowTaps = 4;                   ///< 4 = soft edge, 1 = cheapest; each is filtered by the hardware
+    // --- normal and height maps of the materials ---
+    float relief = 0.f;                   ///< metres from the eye up to which they show, fading out; 0 = not at all, as before
     // --- wind: moves what tagSway() marked, see there ---
     float windX = 1.f, windZ = 0.f;       ///< direction it blows toward, normalized
     float wind = 0.f;                     ///< 0 = still, 0.4 = breeze, 1 = strong, 1.6 = storm
