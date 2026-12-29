@@ -132,6 +132,45 @@ int main() {
     bumpy[0].material = &relief;
     r.render(cam, bumpy, W, H);
     expect(pixel(behind).x < pixel(lit).x * 0.75f, "shadows on a surface with a normal map");
+    { // normal and height maps, on demand and only near the eye
+        const unsigned char leaning[4] = {218, 128, 218, 255}; // towards +u
+        bumps.bind();
+        bumps.setImage2D(0, gl::GL_RGBA8, 1, 1, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, leaning);
+        render::MeshData sheet;
+        for (const float x : {-3.8f, 3.8f}) for (const float z : {-30.f, 0.f}) sheet.vertices.insert(sheet.vertices.end(), {x, 0.f, z, 0.f, 1.f, 0.f, .5f, .5f, .5f, x, z});
+        sheet.indices = {0, 1, 3, 0, 3, 2};
+        render::Mesh ground;
+        ground.setMeshData(sheet);
+        const auto see = [&](float metres, Vec3 at) {
+            render::ForwardLook close;
+            close.relief = metres;
+            r.setLook(&close);
+            r.render(cam, {{&ground, &relief, math::Mat4{}}}, W, H);
+            return pixel(at).x;
+        };
+        r.disableShadows();
+        const float even = see(0.f, lit);
+        expect(see(60.f, lit) < even - 15.f, "a normal map that leans away from the sun is darker"); // the sun shines towards +x
+        expect(std::abs(see(5.f, lit) - even) < 2.f, "not beyond its distance");
+        Texture steps(Texture::Target::Tex2D), stripes(Texture::Target::Tex2D);
+        steps.bind();
+        const unsigned char low[4] = {0, 0, 0, 255};
+        steps.setImage2D(0, gl::GL_RGBA8, 1, 1, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, low);
+        steps.setParameteri(gl::GL_TEXTURE_MIN_FILTER, gl::GL_NEAREST);
+        stripes.bind();
+        const unsigned char rows[8] = {255, 255, 255, 255, 40, 40, 40, 255};
+        stripes.setImage2D(0, gl::GL_RGBA8, 1, 2, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, rows);
+        stripes.setParameteri(gl::GL_TEXTURE_MIN_FILTER, gl::GL_NEAREST);
+        stripes.setParameteri(gl::GL_TEXTURE_MAG_FILTER, gl::GL_NEAREST);
+        relief.normalMap = nullptr;
+        relief.heightMap = &steps;
+        relief.albedoTexture = &stripes;
+        relief.parallaxScale = .5f;
+        int moved = 0;
+        for (float z = -2.f; z > -6.f; z -= .1f) moved += std::abs(see(60.f, {-1.f, 0.f, z}) - see(0.f, {-1.f, 0.f, z})) > 20.f;
+        expect(moved > 5, "what lies deeper is seen shifted");
+        r.setLook(&look);
+    }
     r.disableShadows();
     r.render(cam, items, W, H);
     show("look");

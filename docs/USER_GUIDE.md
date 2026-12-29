@@ -94,8 +94,15 @@ blending: a vertex colour with **blue below -0.5** (use -1) switches it on.
 | green | how much is left, 0..1; low values keep only what is bright in the texture (the stones, not the joints) |
 | blue | -1 |
 
-The texture's brightness also bends the normal (bump mapping without a normal map). Pixels are discarded, so
+The texture's brightness also bends the normal (bump mapping without a normal map; with `ForwardLook::relief` the
+maps of the material take over). Pixels are discarded, so
 draw the surface a little above the ground that shows through. All other meshes look as before.
+
+## Relief on small GPUs
+
+`ForwardLook::relief = 60.f` shows the normal and height maps of built-in materials up to 60 m from the eye, fading out: the
+normal map bends the light, the height map shifts the texture by one parallax step (`Material::parallaxScale`). No tangents are
+needed, only texture coordinates. 0 (the default) costs nothing. The deferred renderer marches through many layers instead.
 
 ## Error handling
 

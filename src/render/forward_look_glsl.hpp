@@ -47,6 +47,11 @@ uniform mat4 uLightVP;
 uniform int uShadowEnabled; // 0, or the number of taps
 uniform int uShadowLightIndex;
 uniform float uShadowStrength;
+uniform float uRelief; // metres, 0 = off
+uniform int uReliefMaps; // 1 = normal map, 2 = height map, 3 = both
+uniform float uReliefDepth;
+uniform sampler2D uReliefNormal;
+uniform sampler2D uReliefHeight;
 )GLSL";
 
 constexpr const char* kLookFragTail = R"GLSL(
@@ -68,17 +73,43 @@ float sunVisible(vec3 N, vec3 L) {
     return mix(1.0, sum, inside * uShadowStrength);
 }
 void main() {
+    vec2 uv = vUV;
+    vec3 N = normalize(vNormal);
+    if (uRelief > 0.0 && uReliefMaps > 0) {
+        vec3 eye = uCamPos - vWorldPos;
+        float shown = 1.0 - smoothstep(0.55, 1.0, length(eye) / uRelief);
+        vec2 du = dFdx(vUV), dv = dFdy(vUV);
+        vec3 px = dFdx(vWorldPos), py = dFdy(vWorldPos);
+        if (shown > 0.0) { // the axes of the texture in the world, from how both change across the picture
+            vec3 a = cross(py, N), b = cross(N, px);
+            vec3 T = a * du.x + b * dv.x, B = a * du.y + b * dv.y;
+            float size = max(dot(T, T), dot(B, B));
+            if (size > 0.0) {
+                float turn = (dot(px, a) < 0.0 ? -1.0 : 1.0) * inversesqrt(size); // which way round the picture is
+                T *= turn;
+                B *= turn;
+                if (uReliefMaps > 1) { // one step along the view: enough for joints, nothing swims at a flat angle
+                    vec3 V = normalize(eye);
+                    float deep = (textureGrad(uReliefHeight, uv, du, dv).r - 1.0) * uReliefDepth * shown;
+                    uv += vec2(dot(T, V), dot(B, V)) * deep / (0.45 + max(dot(N, V), 0.0));
+                }
+                if (uReliefMaps != 2) {
+                    vec3 n = textureGrad(uReliefNormal, uv, du, dv).rgb * 2.0 - 1.0;
+                    N = normalize(T * n.x * shown + B * n.y * shown + N * max(n.z, 0.1));
+                }
+            }
+        }
+    }
     vec3 albedo = uAlbedo * vColor;
     if (vColor.b < -0.5) { // worn surface: r = brightness, g = how much is left; the dark joints go first
-        float h = uUseTex == 1 ? clamp(dot(texture(uMatTex, vUV).rgb, vec3(0.4)), 0.0, 1.0) : 1.0;
+        float h = uUseTex == 1 ? clamp(dot(texture(uMatTex, uv).rgb, vec3(0.4)), 0.0, 1.0) : 1.0;
         float need = (1.0 - vColor.g) * 1.05;
         if (h < need || vColor.g < 0.02) discard;
         float dirt = (1.0 - smoothstep(0.0, 0.22, h - need)) * smoothstep(0.0, 0.25, need);
         albedo = uAlbedo * vColor.r * mix(vec3(1.0), vec3(0.50, 0.40, 0.28), dirt);
     }
-    if (uUseTex == 1) albedo *= texture(uMatTex, vUV).rgb;
-    vec3 N = normalize(vNormal);
-    if (vColor.b < -0.5 && uUseTex == 1) { // bump mapping without a map: the texture's brightness is its height
+    if (uUseTex == 1) albedo *= texture(uMatTex, uv).rgb;
+    if (vColor.b < -0.5 && uUseTex == 1 && (uRelief <= 0.0 || uReliefMaps == 0)) { // bump mapping without a map: the texture's brightness is its height
         float b = dot(texture(uMatTex, vUV).rgb, vec3(0.6));
         vec3 px = dFdx(vWorldPos), py = dFdy(vWorldPos), r1 = cross(py, N), r2 = cross(N, px);
         float det = dot(px, r1);

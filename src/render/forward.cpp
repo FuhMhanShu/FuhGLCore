@@ -196,6 +196,9 @@ void ForwardPipeline::setLookUniforms(Program& prog, const SceneView& scene, int
     prog.setUniform("uShadowEnabled", scene.shadowMap ? (look.shadowTaps > 1 ? 4 : 1) : 0);
     prog.setUniform("uShadowLightIndex", scene.shadowLightIndex);
     prog.setUniform("uShadowStrength", scene.shadowStrength);
+    prog.setUniform("uRelief", look.relief);
+    prog.setUniform("uReliefNormal", kTextureUnitReliefNormal);
+    prog.setUniform("uReliefHeight", kTextureUnitReliefHeight);
     prog.setUniform("uSway", math::Vec4{look.windX, look.windZ, look.wind, look.seconds});
     const int pushes = look.pushCount < 0 ? 0 : look.pushCount > ForwardLook::maxPushes ? ForwardLook::maxPushes : look.pushCount;
     prog.setUniform("uPushCount", pushes);
@@ -310,6 +313,17 @@ void ForwardPipeline::render(const SceneView& scene) {
         Program& prog = const_cast<Program&>(
             (item.material && item.material->builtinShader) ? standard.program()
                                                             : (item.material ? *item.material : standard).program());
+        if (withLook && scene.look->relief > 0.f && &prog == &lookMaterial_.program()) {
+            const Material* maps = item.material && item.material->builtinShader ? item.material : nullptr;
+            const auto bind = [&](const Texture* map, int unit) {
+                if (!map) return 0;
+                gl::activeTexture(gl::GL_TEXTURE0 + unit);
+                gl::functions().glBindTexture(static_cast<gl::GLenum>(map->target()), map->id());
+                return 1;
+            };
+            prog.setUniform("uReliefMaps", maps ? bind(maps->normalMap, kTextureUnitReliefNormal) + 2 * bind(maps->heightMap, kTextureUnitReliefHeight) : 0);
+            if (maps) prog.setUniform("uReliefDepth", maps->parallaxScale);
+        }
         if (&prog == prepared) { mesh->draw(); continue; }
         prepared = &prog;
         if (withLook && &prog == &lookMaterial_.program()) {
