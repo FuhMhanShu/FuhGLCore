@@ -17,6 +17,7 @@
 #include <vector>
 #include <string_view>
 
+#define FUHGL_WINDOW_POINTER_LOCK 1 // optional desktop relative pointer capture
 #define FUHGL_WINDOW_DROP_F53 1 // feature macro: setDropCallback (files dropped onto the window)
 #define FUHGL_WINDOW_TEXT_F52 1 // feature macro: setCharCallback, clipboard, setCursorShape, extended Key set
 #define FUHGL_WINDOW_GLES_F56 1 // feature macro: GlApi::Gles (EGL backend requests an OpenGL ES context)
@@ -111,6 +112,7 @@ public:
     using KeyCallback = std::function<void(Key key, Action action)>;
     using MouseButtonCallback = std::function<void(MouseButton button, Action action)>;
     using CursorPosCallback = std::function<void(double xpos, double ypos)>;
+    using RelativeCursorCallback = std::function<void(double dx, double dy)>;
     using ScrollCallback = std::function<void(double xoffset, double yoffset)>;
     using CloseCallback = std::function<void()>;
     /// @brief F52: one Unicode code point of typed text (layout/shift/AltGr applied, never a
@@ -168,6 +170,14 @@ public:
     void setKeyCallback(KeyCallback cb);
     void setMouseButtonCallback(MouseButtonCallback cb);
     void setCursorPosCallback(CursorPosCallback cb);
+    /// @brief Capture the pointer for relative motion (positive right/down). Opt-in,
+    /// only for a focused desktop window; false if unavailable. Disabling is idempotent.
+    /// Capture hides the cursor, suppresses absolute motion, and ends on focus loss/close.
+    /// The caller must explicitly reacquire after release. Call on the window thread.
+    bool setPointerLocked(bool locked);
+    bool pointerLocked() const;
+    /// @brief Relative logical motion during pollEvents(), not raw hardware counts.
+    void setRelativeCursorCallback(RelativeCursorCallback cb);
     void setScrollCallback(ScrollCallback cb);
     void setCloseCallback(CloseCallback cb);
     void setCharCallback(CharCallback cb); ///< F52

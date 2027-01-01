@@ -14,6 +14,7 @@ using Pixmap = XID;
 using Colormap = XID;
 using Cursor = XID;
 using XWindow = XID;
+struct XColor { unsigned long pixel; unsigned short red, green, blue; char flags, pad; };
 
 struct Display; // opaque (struct _XDisplay in libX11)
 struct Visual;  // opaque
@@ -177,13 +178,13 @@ union XEvent {
 // --- X11 constants ------------------------------------------------------------
 enum : int {
     X11_KeyPress = 2, X11_KeyRelease = 3, X11_ButtonPress = 4, X11_ButtonRelease = 5,
-    X11_MotionNotify = 6, X11_ConfigureNotify = 22, X11_ClientMessage = 33, X11_DestroyNotify = 17,
+    X11_FocusOut = 10, X11_UnmapNotify = 18, X11_MotionNotify = 6, X11_ConfigureNotify = 22, X11_ClientMessage = 33, X11_DestroyNotify = 17,
     X11_SelectionClear = 29, X11_SelectionRequest = 30, X11_SelectionNotify = 31,
 };
 enum : long {
     X11_KeyPressMask = 1L << 0, X11_KeyReleaseMask = 1L << 1,
     X11_ButtonPressMask = 1L << 2, X11_ButtonReleaseMask = 1L << 3,
-    X11_PointerMotionMask = 1L << 6, X11_StructureNotifyMask = 1L << 17,
+    X11_FocusChangeMask = 1L << 21, X11_PointerMotionMask = 1L << 6, X11_StructureNotifyMask = 1L << 17,
 };
 enum : unsigned long { X11_CWEventMask = 1UL << 11, X11_CWColormap = 1UL << 13 };
 enum : int { X11_InputOutput = 1, X11_AllocNone = 0 };
@@ -256,6 +257,14 @@ using XSetErrorHandlerFn = XErrorHandler (*)(XErrorHandler);
 using XCreateFontCursorFn = Cursor (*)(Display*, unsigned int);
 using XDefineCursorFn = int (*)(Display*, XWindow, Cursor);
 using XFreeCursorFn = int (*)(Display*, Cursor);
+using XGetInputFocusFn = int (*)(Display*, XWindow*, int*);
+using XGrabPointerFn = int (*)(Display*, XWindow, Bool_, unsigned int, int, int, XWindow, Cursor, Time_);
+using XUngrabPointerFn = int (*)(Display*, Time_);
+using XQueryPointerFn = Bool_ (*)(Display*, XWindow, XWindow*, XWindow*, int*, int*, int*, int*, unsigned int*);
+using XWarpPointerFn = int (*)(Display*, XWindow, XWindow, int, int, unsigned int, unsigned int, int, int);
+using XCreateBitmapFromDataFn = Pixmap (*)(Display*, XWindow, const char*, unsigned int, unsigned int);
+using XCreatePixmapCursorFn = Cursor (*)(Display*, Pixmap, Pixmap, XColor*, XColor*, unsigned int, unsigned int);
+using XFreePixmapFn = int (*)(Display*, Pixmap);
 
 using GlXChooseFBConfigFn = GLXFBConfig* (*)(Display*, int, const int*, int*);
 using GlXGetVisualFromFBConfigFn = XVisualInfo* (*)(Display*, GLXFBConfig);

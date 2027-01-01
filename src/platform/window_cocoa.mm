@@ -8,6 +8,7 @@
 #include "text_util.hpp"
 
 #import <Cocoa/Cocoa.h>
+#import <ApplicationServices/ApplicationServices.h>
 
 #include <chrono>
 #include <cmath>
@@ -98,6 +99,7 @@ struct Window::Impl {
     NSWindow* window = nil;
     NSOpenGLContext* context = nil;
     id closeObserver = nil;
+    id resignKeyObserver = nil;
     int width = 0, height = 0;
     int fbWidth = 0, fbHeight = 0;
     bool open = false;
@@ -108,11 +110,21 @@ struct Window::Impl {
     KeyCallback onKey;
     MouseButtonCallback onMouseButton;
     CursorPosCallback onCursorPos;
+    RelativeCursorCallback onRelativeCursor;
+    bool pointerLocked = false;
     ScrollCallback onScroll;
     CloseCallback onClose;
     CharCallback onChar;
     DropCallback onDrop;
     NSCursor* cursor = nil; // F52: re-applied on mouse moves (AppKit resets it otherwise)
+
+    void releasePointer() {
+        if (!pointerLocked) return;
+        pointerLocked = false;
+        CGAssociateMouseAndMouseCursorPosition(true);
+        [NSCursor unhide];
+        [(cursor ? cursor : [NSCursor arrowCursor]) set];
+    }
 
     // Cocoa measures the view in points, whereas OpenGL's drawable is in
     // backing pixels. Refresh both even on a backing-scale-only change.
@@ -141,7 +153,15 @@ struct Window::Impl {
 Window::Window() : impl_(std::make_unique<Impl>()) {}
 Window::~Window() { destroy(); }
 Window::Window(Window&&) noexcept = default;
-Window& Window::operator=(Window&&) noexcept = default;
+Window& Window::operator=(Window&& other) noexcept {
+    if (this != &other) {
+        destroy(); // Release native capture and resources before taking ownership.
+        impl_ = std::move(other.impl_);
+        obtained_ = other.obtained_;
+        fellBack_ = other.fellBack_;
+    }
+    return *this;
+}
 
 bool Window::create(std::string_view title, int width, int height, const WindowHints& hints) {
     destroy();
@@ -200,9 +220,14 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
         impl_->closeObserver = [[NSNotificationCenter defaultCenter]
             addObserverForName:NSWindowWillCloseNotification object:impl_->window queue:nil
             usingBlock:^(NSNotification*) {
+                implPtr->releasePointer();
                 implPtr->closeRequested = true;
                 if (implPtr->onClose) implPtr->onClose();
             }];
+
+        impl_->resignKeyObserver = [[NSNotificationCenter defaultCenter]
+            addObserverForName:NSWindowDidResignKeyNotification object:impl_->window queue:nil
+            usingBlock:^(NSNotification*) { implPtr->releasePointer(); }];
 
         [impl_->window makeKeyAndOrderFront:nil];
         [app activateIgnoringOtherApps:YES];
@@ -219,6 +244,11 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
 
 void Window::destroy() {
     if (!impl_) return;
+    impl_->releasePointer();
+    if (impl_->resignKeyObserver) {
+        [[NSNotificationCenter defaultCenter] removeObserver:impl_->resignKeyObserver];
+        impl_->resignKeyObserver = nil;
+    }
     if (impl_->closeObserver) {
         [[NSNotificationCenter defaultCenter] removeObserver:impl_->closeObserver];
         impl_->closeObserver = nil;
@@ -248,11 +278,12 @@ void Window::destroy() {
 
 bool Window::isOpen() const { return impl_->open; }
 bool Window::shouldClose() const { return impl_->closeRequested; }
-void Window::setShouldClose(bool value) { impl_->closeRequested = value; }
+void Window::setShouldClose(bool value) { if (value) setPointerLocked(false); impl_->closeRequested = value; }
 
 void Window::pollEvents() {
     if (!impl_->window) return;
     @autoreleasepool {
+        if (![impl_->window isKeyWindow] || ![NSApp isActive]) impl_->releasePointer();
         impl_->synchronizeDrawable();
         NSEvent* ev = nil;
         while ((ev = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil
@@ -313,6 +344,11 @@ void Window::pollEvents() {
                 // While a button is held AppKit reports motion as "dragged", never as "moved".
                 case NSEventTypeLeftMouseDragged: case NSEventTypeRightMouseDragged: case NSEventTypeOtherMouseDragged:
                 case NSEventTypeMouseMoved: {
+                    if (pointerLocked()) {
+                        if (impl_->onRelativeCursor && (ev.deltaX || ev.deltaY))
+                            impl_->onRelativeCursor(ev.deltaX, ev.deltaY);
+                        break;
+                    }
                     if (impl_->cursor) [impl_->cursor set];
                     if (impl_->onCursorPos) {
                         NSPoint p = [ev locationInWindow];
@@ -392,6 +428,24 @@ std::string Window::clipboardText() const {
     }
 }
 
+bool Window::pointerLocked() const { return impl_ && impl_->pointerLocked; }
+
+bool Window::setPointerLocked(bool locked) {
+    if (!impl_) return !locked;
+    auto& p = *impl_;
+    if (locked == p.pointerLocked) return true;
+    if (!locked) { p.releasePointer(); return true; }
+    if (!p.open || p.closeRequested || ![p.window isKeyWindow] || ![NSApp isActive]) return false;
+    if (CGAssociateMouseAndMouseCursorPosition(false) != kCGErrorSuccess) return false;
+    [NSCursor hide];
+    p.pointerLocked = true;
+    return true;
+}
+
+void Window::setRelativeCursorCallback(RelativeCursorCallback cb) {
+    if (impl_) impl_->onRelativeCursor = std::move(cb);
+}
+
 void Window::setCursorShape(CursorShape shape) {
     switch (shape) {
         case CursorShape::IBeam: impl_->cursor = [NSCursor IBeamCursor]; break;
@@ -402,7 +456,7 @@ void Window::setCursorShape(CursorShape shape) {
         case CursorShape::ResizeAll: impl_->cursor = [NSCursor openHandCursor]; break;
         default: impl_->cursor = [NSCursor arrowCursor]; break;
     }
-    [impl_->cursor set];
+    if (!pointerLocked()) [impl_->cursor set];
 }
 
 void Window::setResizeCallback(ResizeCallback cb) { impl_->onResize = std::move(cb); }

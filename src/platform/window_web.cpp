@@ -283,6 +283,9 @@ bool Window::fullscreen() const { return false; }
 void Window::setResizeCallback(ResizeCallback cb) { if (impl_) impl_->resize = std::move(cb); }
 void Window::setKeyCallback(KeyCallback cb) { if (impl_) impl_->key = std::move(cb); }
 void Window::setMouseButtonCallback(MouseButtonCallback cb) { if (impl_) impl_->button = std::move(cb); }
+bool Window::setPointerLocked(bool locked) { return !locked; }
+bool Window::pointerLocked() const { return false; }
+void Window::setRelativeCursorCallback(RelativeCursorCallback) {}
 void Window::setCursorPosCallback(CursorPosCallback cb) { if (impl_) impl_->cursor = std::move(cb); }
 void Window::setScrollCallback(ScrollCallback cb) { if (impl_) impl_->scroll = std::move(cb); }
 void Window::setCloseCallback(CloseCallback cb) { if (impl_) impl_->close = std::move(cb); }

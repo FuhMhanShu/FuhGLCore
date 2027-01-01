@@ -198,6 +198,51 @@ int main() {
         }
         expect(sawEnter && sawBack && sawF1 && sawA, "extended keys map (Enter, Backspace, F1)");
         std::fprintf(stderr, "window_x11_text: typed %zu chars, %zu key events\n", typed.size(), keys.size());
+        // Real server-side capture and cursor motion, not synthetic motion events.
+        auto setFocus = reinterpret_cast<int (*)(Display*, XWindow, int, Time_)>(dlsym(inj.lib, "XSetInputFocus"));
+        auto getFocus = reinterpret_cast<XGetInputFocusFn>(dlsym(inj.lib, "XGetInputFocus"));
+        auto warp = reinterpret_cast<XWarpPointerFn>(dlsym(inj.lib, "XWarpPointer"));
+        expect(setFocus && getFocus && warp, "pointer test Xlib symbols");
+        if (setFocus && getFocus && warp) {
+            XWindow previousFocus = 0;
+            int previousRevert = 0;
+            getFocus(inj.dpy, &previousFocus, &previousRevert);
+            setFocus(inj.dpy, inj.target, 0, 0);
+            inj.sync(inj.dpy, 0);
+            w.pollEvents();
+            int absoluteEvents = 0, relativeEvents = 0;
+            double dx = 0, dy = 0;
+            w.setCursorPosCallback([&](double, double) { ++absoluteEvents; });
+            w.setRelativeCursorCallback([&](double x, double y) {
+                ++relativeEvents;
+                dx += x; dy += y;
+            });
+            expect(w.setPointerLocked(true) && w.pointerLocked(), "focused pointer capture");
+            w.pollEvents(); // Ensure initial centering has reached the server.
+            expect(relativeEvents == 0, "initial centering generates no relative motion");
+            warp(inj.dpy, 0, inj.target, 0, 0, 0, 0, w.width() / 2 + 7, w.height() / 2 - 4);
+            inj.sync(inj.dpy, 0);
+            expect(pumpUntil(w, [&] { return relativeEvents > 0; }), "relative pointer callback arrives");
+            expect(dx == 7 && dy == -4, "relative pointer direction and magnitude");
+            w.pollEvents();
+            expect(relativeEvents == 1 && absoluteEvents == 0, "no warp feedback or absolute events");
+            setFocus(inj.dpy, inj.root(inj.dpy, inj.screen(inj.dpy)), 0, 0);
+            inj.sync(inj.dpy, 0);
+            expect(pumpUntil(w, [&] { return !w.pointerLocked(); }), "capture releases on focus loss");
+            expect(!w.setPointerLocked(true), "unfocused capture rejected");
+            expect(w.setPointerLocked(false), "idempotent unlock");
+            setFocus(inj.dpy, inj.target, 0, 0);
+            inj.sync(inj.dpy, 0);
+            w.pollEvents();
+            expect(w.setPointerLocked(true), "capture explicitly reacquired");
+            w.setShouldClose(true);
+            expect(!w.pointerLocked(), "programmatic close releases capture");
+            setFocus(inj.dpy, previousFocus, previousRevert, 0);
+            inj.sync(inj.dpy, 0);
+            w.setCursorPosCallback({});
+            w.setRelativeCursorCallback({});
+        }
+
     }
     inj.close(inj.dpy);
 

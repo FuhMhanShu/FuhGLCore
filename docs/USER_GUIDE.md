@@ -26,6 +26,7 @@ library gives you safe, modern-C++ handles for GL objects:
 |---|---|---|
 | Native window + GL context | `fuhgl::Window` | [01](en/tutorials/01-window-and-first-triangle.md) |
 | Text input, clipboard, cursor shapes, file drop | `Window::setCharCallback()`, `setClipboardText()`, `setDropCallback()` | [01](en/tutorials/01-window-and-first-triangle.md) |
+| Relative pointer capture | `Window::setPointerLocked()`, `setRelativeCursorCallback()` | See below |
 | Fullscreen | `Window::setFullscreen()`, `fullscreen()`; the new size arrives in the resize callback | [01](en/tutorials/01-window-and-first-triangle.md) |
 | Gamepads on Windows, Linux, macOS | `fuhgl::Gamepads::poll()`, `padStick()` (F59) | — |
 | Framework entry point (window + loop + delta-time) | `fuhgl::App` (F55) | [Raspberry Pi guide](RASPBERRY_PI.md) |
@@ -116,3 +117,28 @@ In debug builds `FUHGL_ASSERT(cond)` aborts on programmer errors.
 Windows (WGL), Linux (X11/GLX by default; EGL backend with Wayland or surfaceless via
 `-DFUHGL_LINUX_BACKEND=EGL`), macOS (Cocoa). Baseline GL 3.3 core; up to 4.6 loaded
 opportunistically.
+
+### Relative pointer capture (desktop)
+
+For first-person controls, use `setRelativeCursorCallback` and explicitly call
+`setPointerLocked(true)` after the player enters mouse-look with a focused
+window. Check the returned value and `pointerLocked()`; never assume capture
+succeeded. Call `setPointerLocked(false)` when showing menus or leaving play.
+Normal absolute cursor events are suppressed only while capture is active; a
+relative delta is positive right/down. Mouse buttons and scrolling are unchanged.
+
+- X11 and Win32 hide/confine the cursor, sample displacement once per
+  `pollEvents()`, and recenter. These are accelerated cursor deltas, not raw
+  hardware counts; large movements can be clipped between polls. Window
+  geometry changes can release capture.
+- Cocoa hides and disconnects the cursor from physical mouse movement, using
+  native event deltas.
+- Desktop capture releases on focus loss, close or destroy and is never
+  automatically restored. Wayland/EGL, surfaceless and browser backends
+  currently reject capture; disabling succeeds harmlessly on all backends.
+- Use only from the window thread. Callers should provide a visible indication
+  and a way to leave mouse-look (e.g. Escape).
+
+The Linux Xvfb integration test checks capture, relative direction, suppression
+of absolute events, focus-loss release and explicit reacquisition. The CPU
+test checks the inactive-window contract without a display.
