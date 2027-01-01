@@ -40,12 +40,22 @@ struct Window::Impl {
     KeyCallback onKey;
     MouseButtonCallback onMouseButton;
     CursorPosCallback onCursorPos;
+    RelativeCursorCallback onRelativeCursor;
+    bool pointerLocked = false;
+    POINT pointerCenter{};
     ScrollCallback onScroll;
     CloseCallback onClose;
     CharCallback onChar;
     DropCallback onDrop;
     wchar_t highSurrogate = 0; // pending first half of a surrogate pair (WM_CHAR)
     HCURSOR cursor = nullptr;  // F52: shape applied on WM_SETCURSOR over the client area
+
+    void releasePointer() {
+        if (!pointerLocked) return;
+        pointerLocked = false;
+        ClipCursor(nullptr);
+        SetCursor(cursor ? cursor : LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)));
+    }
 };
 
 namespace {
@@ -94,11 +104,17 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     auto* impl = reinterpret_cast<Window::Impl*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (!impl) return DefWindowProcW(hwnd, msg, wParam, lParam);
     switch (msg) {
+        case WM_KILLFOCUS:
+        case WM_MOVE:
+            impl->releasePointer();
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
         case WM_CLOSE:
+            impl->releasePointer();
             impl->closeRequested = true;
             if (impl->onClose) impl->onClose();
             return 0;
         case WM_SIZE:
+            impl->releasePointer();
             impl->width = LOWORD(lParam);
             impl->height = HIWORD(lParam);
             if (impl->onResize) impl->onResize(impl->width, impl->height);
@@ -145,6 +161,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
         case WM_SETCURSOR:
+            if (impl->pointerLocked) { SetCursor(nullptr); return TRUE; }
             if (LOWORD(lParam) == HTCLIENT && impl->cursor) {
                 SetCursor(impl->cursor);
                 return TRUE;
@@ -163,7 +180,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
         case WM_MOUSEMOVE:
-            if (impl->onCursorPos)
+            if (!impl->pointerLocked && impl->onCursorPos)
                 impl->onCursorPos(static_cast<double>(GET_X_LPARAM(lParam)), static_cast<double>(GET_Y_LPARAM(lParam)));
             return 0;
         case WM_MOUSEWHEEL:
@@ -199,7 +216,15 @@ std::wstring wide(std::string_view utf8) {
 Window::Window() : impl_(std::make_unique<Impl>()) {}
 Window::~Window() { destroy(); }
 Window::Window(Window&&) noexcept = default;
-Window& Window::operator=(Window&&) noexcept = default;
+Window& Window::operator=(Window&& other) noexcept {
+    if (this != &other) {
+        destroy(); // Release native capture and resources before taking ownership.
+        impl_ = std::move(other.impl_);
+        obtained_ = other.obtained_;
+        fellBack_ = other.fellBack_;
+    }
+    return *this;
+}
 
 bool Window::create(std::string_view title, int width, int height, const WindowHints& hints) {
     destroy();
@@ -298,6 +323,7 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
 
 void Window::destroy() {
     if (!impl_) return;
+    impl_->releasePointer();
     if (impl_->context) {
         wglMakeCurrent(nullptr, nullptr);
         wglDeleteContext(impl_->context);
@@ -312,7 +338,7 @@ void Window::destroy() {
 
 bool Window::isOpen() const { return impl_->open; }
 bool Window::shouldClose() const { return impl_->closeRequested; }
-void Window::setShouldClose(bool value) { impl_->closeRequested = value; }
+void Window::setShouldClose(bool value) { if (value) setPointerLocked(false); impl_->closeRequested = value; }
 
 void Window::pollEvents() {
     if (!impl_->hwnd) return;
@@ -320,6 +346,22 @@ void Window::pollEvents() {
     while (PeekMessageW(&msg, impl_->hwnd, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
+    }
+    if (pointerLocked()) {
+        POINT cursorPosition{};
+        if (GetFocus() != impl_->hwnd || GetForegroundWindow() != impl_->hwnd || !GetCursorPos(&cursorPosition)) {
+            impl_->releasePointer();
+            return;
+        }
+        const LONG dx = cursorPosition.x - impl_->pointerCenter.x;
+        const LONG dy = cursorPosition.y - impl_->pointerCenter.y;
+        if (dx || dy) {
+            if (!SetCursorPos(impl_->pointerCenter.x, impl_->pointerCenter.y)) {
+                impl_->releasePointer();
+                return;
+            }
+            if (impl_->onRelativeCursor) impl_->onRelativeCursor(dx, dy);
+        }
     }
 }
 
@@ -416,12 +458,38 @@ std::string Window::clipboardText() const {
     return out;
 }
 
+bool Window::pointerLocked() const { return impl_ && impl_->pointerLocked; }
+
+bool Window::setPointerLocked(bool locked) {
+    if (!impl_) return !locked;
+    auto& p = *impl_;
+    if (locked == p.pointerLocked) return true;
+    if (!locked) { p.releasePointer(); return true; }
+    if (!p.open || p.closeRequested || GetFocus() != p.hwnd || GetForegroundWindow() != p.hwnd) return false;
+    RECT client{};
+    if (!GetClientRect(p.hwnd, &client) || client.right < 2 || client.bottom < 2) return false;
+    POINT topLeft{client.left, client.top}, bottomRight{client.right, client.bottom};
+    if (!ClientToScreen(p.hwnd, &topLeft) || !ClientToScreen(p.hwnd, &bottomRight)) return false;
+    const RECT clip{topLeft.x, topLeft.y, bottomRight.x, bottomRight.y};
+    p.pointerCenter = {topLeft.x + (bottomRight.x - topLeft.x) / 2,
+                       topLeft.y + (bottomRight.y - topLeft.y) / 2};
+    if (!ClipCursor(&clip)) return false;
+    if (!SetCursorPos(p.pointerCenter.x, p.pointerCenter.y)) { ClipCursor(nullptr); return false; }
+    p.pointerLocked = true;
+    SetCursor(nullptr);
+    return true;
+}
+
+void Window::setRelativeCursorCallback(RelativeCursorCallback cb) {
+    if (impl_) impl_->onRelativeCursor = std::move(cb);
+}
+
 void Window::setCursorShape(CursorShape shape) {
     static const int kIds[] = {32512, 32513, 32649, 32515, 32644, 32645, 32646}; // ARROW IBEAM HAND CROSS SIZEWE SIZENS SIZEALL
     const int i = static_cast<int>(shape);
     if (i < 0 || i >= 7) return;
     impl_->cursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(kIds[i]));
-    if (impl_->cursor) SetCursor(impl_->cursor);
+    if (!pointerLocked() && impl_->cursor) SetCursor(impl_->cursor);
 }
 
 void Window::setResizeCallback(ResizeCallback cb) { impl_->onResize = std::move(cb); }

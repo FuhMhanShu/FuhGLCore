@@ -691,6 +691,9 @@ void Window::setCursorShape(CursorShape) {} // wl_pointer.set_cursor needs a cur
 void Window::setResizeCallback(ResizeCallback cb) { impl_->onResize = std::move(cb); }
 void Window::setKeyCallback(KeyCallback cb) { impl_->onKey = std::move(cb); }
 void Window::setMouseButtonCallback(MouseButtonCallback cb) { impl_->onMouseButton = std::move(cb); }
+bool Window::setPointerLocked(bool locked) { return !locked; }
+bool Window::pointerLocked() const { return false; }
+void Window::setRelativeCursorCallback(RelativeCursorCallback) {}
 void Window::setCursorPosCallback(CursorPosCallback cb) { impl_->onCursorPos = std::move(cb); }
 void Window::setScrollCallback(ScrollCallback cb) { impl_->onScroll = std::move(cb); }
 void Window::setCloseCallback(CloseCallback cb) { impl_->onClose = std::move(cb); }

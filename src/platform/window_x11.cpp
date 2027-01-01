@@ -52,6 +52,15 @@ struct X11Api {
     XCreateFontCursorFn XCreateFontCursor = nullptr;
     XDefineCursorFn XDefineCursor = nullptr;
     XFreeCursorFn XFreeCursor = nullptr;
+    XGetInputFocusFn XGetInputFocus = nullptr;
+    XGrabPointerFn XGrabPointer = nullptr;
+    XUngrabPointerFn XUngrabPointer = nullptr;
+    XQueryPointerFn XQueryPointer = nullptr;
+    XWarpPointerFn XWarpPointer = nullptr;
+    XCreateBitmapFromDataFn XCreateBitmapFromData = nullptr;
+    XCreatePixmapCursorFn XCreatePixmapCursor = nullptr;
+    XFreePixmapFn XFreePixmap = nullptr;
+
     GlXChooseFBConfigFn glXChooseFBConfig = nullptr;
     GlXGetVisualFromFBConfigFn glXGetVisualFromFBConfig = nullptr;
     GlXCreateContextFn glXCreateContext = nullptr;
@@ -114,6 +123,15 @@ bool loadX11Api(X11Api& api) {
     load(api.libX11, "XCreateFontCursor", api.XCreateFontCursor);
     load(api.libX11, "XDefineCursor", api.XDefineCursor);
     load(api.libX11, "XFreeCursor", api.XFreeCursor);
+    load(api.libX11, "XGetInputFocus", api.XGetInputFocus);
+    load(api.libX11, "XGrabPointer", api.XGrabPointer);
+    load(api.libX11, "XUngrabPointer", api.XUngrabPointer);
+    load(api.libX11, "XQueryPointer", api.XQueryPointer);
+    load(api.libX11, "XWarpPointer", api.XWarpPointer);
+    load(api.libX11, "XCreateBitmapFromData", api.XCreateBitmapFromData);
+    load(api.libX11, "XCreatePixmapCursor", api.XCreatePixmapCursor);
+    load(api.libX11, "XFreePixmap", api.XFreePixmap);
+
 
     if (api.libGL) {
         load(api.libGL, "glXChooseFBConfig", api.glXChooseFBConfig);
@@ -187,6 +205,9 @@ struct Window::Impl {
     KeyCallback onKey;
     MouseButtonCallback onMouseButton;
     CursorPosCallback onCursorPos;
+    RelativeCursorCallback onRelativeCursor;
+    bool pointerLocked = false;
+    Cursor hiddenCursor = 0;
     ScrollCallback onScroll;
     CloseCallback onClose;
     CharCallback onChar;
@@ -288,7 +309,15 @@ void nameUtf8(Window::Impl& w, std::string_view title) {
 Window::Window() : impl_(std::make_unique<Impl>()) {}
 Window::~Window() { destroy(); }
 Window::Window(Window&&) noexcept = default;
-Window& Window::operator=(Window&&) noexcept = default;
+Window& Window::operator=(Window&& other) noexcept {
+    if (this != &other) {
+        destroy(); // Release native capture and resources before taking ownership.
+        impl_ = std::move(other.impl_);
+        obtained_ = other.obtained_;
+        fellBack_ = other.fellBack_;
+    }
+    return *this;
+}
 
 bool Window::create(std::string_view title, int width, int height, const WindowHints& hints) {
     destroy();
@@ -319,7 +348,7 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
     XSetWindowAttributes swa{};
     swa.colormap = colormap;
     swa.event_mask = X11_KeyPressMask | X11_KeyReleaseMask | X11_ButtonPressMask |
-                     X11_ButtonReleaseMask | X11_PointerMotionMask | X11_StructureNotifyMask;
+                     X11_ButtonReleaseMask | X11_PointerMotionMask | X11_StructureNotifyMask | X11_FocusChangeMask;
 
     impl_->window = api.XCreateWindow(impl_->display, root, 0, 0, static_cast<unsigned int>(width),
                                       static_cast<unsigned int>(height), 0, visual->depth, X11_InputOutput,
@@ -438,6 +467,11 @@ bool Window::create(std::string_view title, int width, int height, const WindowH
 
 void Window::destroy() {
     if (!impl_) return;
+    setPointerLocked(false);
+    if (impl_->hiddenCursor && impl_->display) {
+        impl_->api.XFreeCursor(impl_->display, impl_->hiddenCursor);
+        impl_->hiddenCursor = 0;
+    }
     if (impl_->display && impl_->context) {
         impl_->api.glXMakeCurrent(impl_->display, 0, nullptr);
         impl_->api.glXDestroyContext(impl_->display, impl_->context);
@@ -455,7 +489,7 @@ void Window::destroy() {
 
 bool Window::isOpen() const { return impl_->open; }
 bool Window::shouldClose() const { return impl_->closeRequested; }
-void Window::setShouldClose(bool value) { impl_->closeRequested = value; }
+void Window::setShouldClose(bool value) { if (value) setPointerLocked(false); impl_->closeRequested = value; }
 
 void Window::pollEvents() {
     if (!impl_->display) return;
@@ -464,7 +498,11 @@ void Window::pollEvents() {
     while (api.XPending(impl_->display)) {
         api.XNextEvent(impl_->display, &ev);
         switch (ev.type) {
+            case X11_FocusOut: case X11_UnmapNotify:
+                setPointerLocked(false);
+                break;
             case X11_ConfigureNotify:
+                if (impl_->width != ev.xconfigure.width || impl_->height != ev.xconfigure.height) setPointerLocked(false);
                 impl_->width = ev.xconfigure.width;
                 impl_->height = ev.xconfigure.height;
                 if (impl_->onResize) impl_->onResize(impl_->width, impl_->height);
@@ -501,6 +539,7 @@ void Window::pollEvents() {
                         impl_->finishDrop(false);
                     }
                 } else if (static_cast<Atom>(ev.xclient.data.l[0]) == impl_->wmDelete) {
+                    setPointerLocked(false);
                     impl_->closeRequested = true;
                     if (impl_->onClose) impl_->onClose();
                 }
@@ -555,10 +594,27 @@ void Window::pollEvents() {
                 break;
             }
             case X11_MotionNotify:
-                if (impl_->onCursorPos) impl_->onCursorPos(ev.xmotion.x, ev.xmotion.y);
+                if (!pointerLocked() && impl_->onCursorPos) impl_->onCursorPos(ev.xmotion.x, ev.xmotion.y);
                 break;
             default:
                 break;
+        }
+    }
+    if (pointerLocked()) {
+        XWindow focus = 0, root = 0, child = 0;
+        int revert = 0, rootX = 0, rootY = 0, x = 0, y = 0;
+        unsigned int mask = 0;
+        api.XGetInputFocus(impl_->display, &focus, &revert);
+        if (focus != impl_->window ||
+            !api.XQueryPointer(impl_->display, impl_->window, &root, &child, &rootX, &rootY, &x, &y, &mask)) {
+            setPointerLocked(false);
+            return;
+        }
+        const int centerX = impl_->width / 2, centerY = impl_->height / 2;
+        if (x != centerX || y != centerY) {
+            api.XWarpPointer(impl_->display, 0, impl_->window, 0, 0, 0, 0, centerX, centerY);
+            api.XFlush(impl_->display);
+            if (impl_->onRelativeCursor) impl_->onRelativeCursor(x - centerX, y - centerY);
         }
     }
 }
@@ -660,6 +716,49 @@ std::string Window::clipboardText() const {
     }
     if (data) api.XFree(data);
     return out;
+}
+
+bool Window::pointerLocked() const { return impl_ && impl_->pointerLocked; }
+
+bool Window::setPointerLocked(bool locked) {
+    if (!impl_) return !locked;
+    auto& p = *impl_;
+    auto& api = p.api;
+    if (locked == p.pointerLocked) return true;
+    if (!locked) {
+        api.XUngrabPointer(p.display, 0); // CurrentTime
+        api.XFlush(p.display);
+        p.pointerLocked = false;
+        return true;
+    }
+    if (!p.open || p.closeRequested || p.width < 2 || p.height < 2 || !api.XGetInputFocus ||
+        !api.XGrabPointer || !api.XUngrabPointer || !api.XQueryPointer || !api.XWarpPointer ||
+        !api.XCreateBitmapFromData || !api.XCreatePixmapCursor || !api.XFreePixmap || !api.XFreeCursor)
+        return false;
+    XWindow focus = 0;
+    int revert = 0;
+    api.XGetInputFocus(p.display, &focus, &revert);
+    if (focus != p.window) return false;
+    if (!p.hiddenCursor) {
+        const char blank = 0;
+        const Pixmap bitmap = api.XCreateBitmapFromData(p.display, p.window, &blank, 1, 1);
+        if (!bitmap) return false;
+        XColor color{};
+        p.hiddenCursor = api.XCreatePixmapCursor(p.display, bitmap, bitmap, &color, &color, 0, 0);
+        api.XFreePixmap(p.display, bitmap);
+        if (!p.hiddenCursor) return false;
+    }
+    // GrabModeAsync=1; GrabSuccess=0. Confine to this window and hide the cursor.
+    if (api.XGrabPointer(p.display, p.window, 1, X11_PointerMotionMask | X11_ButtonPressMask |
+        X11_ButtonReleaseMask, 1, 1, p.window, p.hiddenCursor, 0) != 0) return false;
+    p.pointerLocked = true;
+    api.XWarpPointer(p.display, 0, p.window, 0, 0, 0, 0, p.width / 2, p.height / 2);
+    api.XFlush(p.display);
+    return true;
+}
+
+void Window::setRelativeCursorCallback(RelativeCursorCallback cb) {
+    if (impl_) impl_->onRelativeCursor = std::move(cb);
 }
 
 void Window::setCursorShape(CursorShape shape) {

@@ -31,6 +31,9 @@ bool Window::fullscreen() const { return false; }
 void Window::setResizeCallback(ResizeCallback) {}
 void Window::setKeyCallback(KeyCallback) {}
 void Window::setMouseButtonCallback(MouseButtonCallback) {}
+bool Window::setPointerLocked(bool locked) { return !locked; }
+bool Window::pointerLocked() const { return false; }
+void Window::setRelativeCursorCallback(RelativeCursorCallback) {}
 void Window::setCursorPosCallback(CursorPosCallback) {}
 void Window::setScrollCallback(ScrollCallback) {}
 void Window::setCloseCallback(CloseCallback) {}

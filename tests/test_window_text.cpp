@@ -16,6 +16,20 @@ void runWindowTextTests() {
 #ifndef FUHGL_WINDOW_TEXT_F52
     CHECK(false);
 #endif
+    // Pointer capture must be opt-in, harmless without an active window,
+    // and independent of the legacy absolute callback.
+    {
+        Window window;
+        int relativeEvents = 0;
+        window.setRelativeCursorCallback([&](double, double) { ++relativeEvents; });
+        CHECK(!window.pointerLocked());
+        CHECK(!window.setPointerLocked(true));
+        CHECK(window.setPointerLocked(false));
+        CHECK(window.setPointerLocked(false));
+        window.pollEvents();
+        CHECK(relativeEvents == 0);
+        CHECK(!window.pointerLocked());
+    }
     // existing key values are unchanged (the new keys are appended)
     CHECK(static_cast<int>(Key::Unknown) == 0 && static_cast<int>(Key::Escape) == 1 && static_cast<int>(Key::Space) == 2);
     CHECK(static_cast<int>(Key::A) == 3 && static_cast<int>(Key::Z) == 28);
