@@ -39,6 +39,7 @@ uniform sampler2D uMatTex;
 uniform float uMetallic;
 uniform float uRoughness;
 uniform float uAo;
+uniform float uAlphaCutoff;
 uniform vec3 uSkyTint;
 uniform vec3 uGroundTint;
 uniform vec4 uHaze; // per metre, start, 1 / height, base
@@ -108,7 +109,11 @@ void main() {
         float dirt = (1.0 - smoothstep(0.0, 0.22, h - need)) * smoothstep(0.0, 0.25, need);
         albedo = uAlbedo * vColor.r * mix(vec3(1.0), vec3(0.50, 0.40, 0.28), dirt);
     }
-    if (uUseTex == 1) albedo *= texture(uMatTex, uv).rgb;
+    if (uUseTex == 1) {
+        vec4 texel = texture(uMatTex, uv);
+        if (texel.a < uAlphaCutoff) discard;
+        albedo *= texel.rgb;
+    }
     if (vColor.b < -0.5 && uUseTex == 1 && (uRelief <= 0.0 || uReliefMaps == 0)) { // bump mapping without a map: the texture's brightness is its height
         float b = dot(texture(uMatTex, vUV).rgb, vec3(0.6));
         vec3 px = dFdx(vWorldPos), py = dFdy(vWorldPos), r1 = cross(py, N), r2 = cross(N, px);

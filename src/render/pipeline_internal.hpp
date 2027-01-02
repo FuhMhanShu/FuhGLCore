@@ -64,11 +64,24 @@ inline void bindItem(const Material& defaultMat, const DrawItem& item, const Mes
             }
             prog.setUniform("uParallaxScale", preset->parallaxScale);
             prog.setUniform("uParallaxLayers", preset->parallaxLayers);
+            prog.setUniform("uUseSurfaceMap", preset->surfaceMap ? 1 : 0);
+            prog.setUniform("uUseEmissiveMap", preset->emissiveMap ? 1 : 0);
+            if (preset->surfaceMap) {
+                gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitSurfaceMap);
+                gl::functions().glBindTexture(static_cast<gl::GLenum>(preset->surfaceMap->target()), preset->surfaceMap->id());
+                prog.setUniform("uSurfaceTex", kTextureUnitSurfaceMap);
+            }
+            if (preset->emissiveMap) {
+                gl::activeTexture(gl::GL_TEXTURE0 + kTextureUnitEmissiveMap);
+                gl::functions().glBindTexture(static_cast<gl::GLenum>(preset->emissiveMap->target()), preset->emissiveMap->id());
+                prog.setUniform("uEmissiveTex", kTextureUnitEmissiveMap);
+            }
         }
         // PBR (F28): metallic/roughness/ao — stored in the deferred G-buffer, uniforms in forward
         prog.setUniform("uMetallic", preset->metallic);
         prog.setUniform("uRoughness", preset->roughness);
         prog.setUniform("uAo", preset->ao);
+        prog.setUniform("uAlphaCutoff", preset->alphaCutoff);
     } else {
         prog.setUniform("uAlbedo", math::Vec3{1.f, 1.f, 1.f});
         prog.setUniform("uEmissive", math::Vec3{0.f, 0.f, 0.f});
@@ -76,6 +89,11 @@ inline void bindItem(const Material& defaultMat, const DrawItem& item, const Mes
         prog.setUniform("uMetallic", 0.f);
         prog.setUniform("uRoughness", 0.5f);
         prog.setUniform("uAo", 1.f);
+        prog.setUniform("uAlphaCutoff", 0.f);
+        if (reliefMaps) {
+            prog.setUniform("uUseSurfaceMap", 0);
+            prog.setUniform("uUseEmissiveMap", 0);
+        }
     }
 }
 

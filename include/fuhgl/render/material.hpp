@@ -23,6 +23,8 @@ inline constexpr int kTextureUnitNormalMap = 4; ///< normal/bump map (deferred G
 inline constexpr int kTextureUnitHeightMap = 5; ///< parallax height map (deferred G-buffer pass)
 inline constexpr int kTextureUnitReliefHeight = 5; ///< height map in the forward pass with a ForwardLook
 inline constexpr int kTextureUnitReliefNormal = 6; ///< normal map in the forward pass with a ForwardLook
+inline constexpr int kTextureUnitSurfaceMap = 6;  ///< ao/roughness/metallic map (deferred G-buffer pass)
+inline constexpr int kTextureUnitEmissiveMap = 9; ///< emissive map (deferred G-buffer pass)
 inline constexpr int kTextureUnitSSAO = 5;      ///< SSAO map (deferred lighting pass)
 inline constexpr int kTextureUnitGBufferPbr = 6; ///< metallic/roughness/ao G-buffer texture (deferred lighting pass, F28)
 inline constexpr int kTextureUnitIrradiance = 7; ///< IBL irradiance cubemap (F29)
@@ -84,6 +86,14 @@ public:
     float metallic = 0.f;                   ///< 0 = dielectric, 1 = metal
     float roughness = 0.5f;                ///< 0 = smooth mirror, 1 = fully rough
     float ao = 1.f;                         ///< ambient occlusion multiplier
+    // --- maps of imported models (glTF layout) ----------------------------------------
+    // Evaluated by the deferred G-buffer pass. The forward pass has no units left for them
+    // and uses the factors alone: give it averages, or leave the factors as they are.
+    const Texture* surfaceMap = nullptr;    ///< R occlusion, G roughness, B metallic (linear); multiplies ao/roughness/metallic
+    const Texture* emissiveMap = nullptr;   ///< where the material glows; multiplies `emissive`
+    /// Cut-out materials (leaves, fences): pixels whose albedo texture alpha is below this are
+    /// not drawn, in every pass that shows the surface. 0 = off. Shadows keep the full shape.
+    float alphaCutoff = 0.f;
     bool builtinShader = false;             ///< true = pipeline built-in shader reads the fields above
 
 private:
