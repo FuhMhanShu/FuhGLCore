@@ -162,6 +162,51 @@ int main() {
     std::fprintf(stderr, "gl_smoke_pbr: gbuffer center metallic=%d\n", centerMetallic);
     expect(centerMetallic > 240, "G-buffer PBR attachment stores metallic=1 at the box center");
 
+    // --- maps of imported models: occlusion/roughness/metallic, emission and the cut-out ---
+    const auto flat = [](unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+        fuhgl::Texture t(fuhgl::Texture::Target::Tex2D);
+        const unsigned char px[4] = {r, g, b, a};
+        t.bind();
+        t.setImage2D(0, fuhgl::gl::GL_RGBA8, 1, 1, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, px);
+        t.setParameteri(fuhgl::gl::GL_TEXTURE_MIN_FILTER, fuhgl::gl::GL_NEAREST);
+        t.setParameteri(fuhgl::gl::GL_TEXTURE_MAG_FILTER, fuhgl::gl::GL_NEAREST);
+        return t;
+    };
+    const fuhgl::Texture surface = flat(64, 128, 0, 255), glow = flat(0, 255, 0, 255), half = flat(255, 255, 255, 100);
+    fuhgl::render::Material mapped = fuhgl::render::materials::pbr({0.8f, 0.8f, 0.8f}, 1.f, 1.f);
+    const auto deferredCenter = [&](const fuhgl::render::Material& material, unsigned char out[4], const fuhgl::Texture& from) {
+        scene.items[0].material = &material;
+        deferred.render(scene);
+        std::vector<unsigned char> all(W * H * 4, 0);
+        fuhgl::gl::activeTexture(fuhgl::gl::GL_TEXTURE0);
+        fuhgl::gl::functions().glBindTexture(fuhgl::gl::GL_TEXTURE_2D, from.id());
+        fuhgl::gl::getTexImage(fuhgl::gl::GL_TEXTURE_2D, 0, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, all.data());
+        for (int i = 0; i < 4; ++i) out[i] = all[static_cast<std::size_t>((H / 2 * W + W / 2) * 4 + i)];
+    };
+    unsigned char got[4];
+    mapped.surfaceMap = &surface;
+    deferredCenter(mapped, got, deferred.texPbr());
+    expect(got[0] < 3 && std::abs(got[1] - 128) < 3 && std::abs(got[2] - 64) < 3, "surface map: B metallic, G roughness, R occlusion");
+    mapped.surfaceMap = nullptr;
+    mapped.emissive = {1.f, 1.f, 1.f};
+    mapped.emissiveMap = &glow;
+    deferredCenter(mapped, got, deferred.texEmissive());
+    expect(got[0] < 3 && got[1] > 250 && got[2] < 3, "emissive map colours the emission");
+    fuhgl::render::Material plain = fuhgl::render::materials::pbr({0.8f, 0.8f, 0.8f}, 1.f, 1.f);
+    deferredCenter(plain, got, deferred.texPbr());
+    expect(got[0] > 250 && got[1] > 250 && got[2] > 250, "the next item without maps keeps its factors");
+    plain.albedoTexture = &half;
+    plain.alphaCutoff = 0.3f;
+    deferredCenter(plain, got, deferred.texPosition());
+    expect(got[3] > 250, "alpha above the cutoff stays");
+    plain.alphaCutoff = 0.5f;
+    deferredCenter(plain, got, deferred.texPosition());
+    expect(got[3] == 0, "alpha below the cutoff is cut out (deferred)");
+    plain.metallic = 0.f;
+    expect(renderCenter(&plain, nullptr) == 0, "alpha below the cutoff is cut out (forward)");
+    plain.alphaCutoff = 0.f;
+    expect(renderCenter(&plain, nullptr) > 40, "no cutoff, no cut-out");
+
     expect(fuhgl::gl::lastError() == fuhgl::gl::Error::NoError, "no GL errors");
 
     if (g_failures) {

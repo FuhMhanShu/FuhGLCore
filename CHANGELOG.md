@@ -9,6 +9,8 @@ All notable changes to FuhGLCore are documented here. The format follows
 
 ### Added
 
+- `Material::surfaceMap` (R occlusion, G roughness, B metallic), `emissiveMap` and `alphaCutoff`: the remaining maps of imported
+  glTF models. The maps work in the deferred G-buffer pass, the cut-out also in both forward shaders. Without them nothing changes.
 - `fuhgl/gamepad.hpp`: `Gamepads::poll()` reads game controllers on Linux (evdev), Windows (XInput) and macOS (GameController).
 - `ForwardLook::wind` and `pushes`, `render::tagSway()`: plants bend in the wind and make way for figures in the forward pass,
   computed per vertex, also on OpenGL 3.1. Meshes without the mark stay as they were.

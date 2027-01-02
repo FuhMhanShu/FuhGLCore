@@ -74,6 +74,7 @@ uniform float uFogDensity;
 uniform float uMetallic;   // F28 PBR (per-item uniforms, set from the preset material)
 uniform float uRoughness;
 uniform float uAo;
+uniform float uAlphaCutoff;
 )GLSL";
 
 constexpr const char* kForwardFragTail = R"GLSL(
@@ -87,7 +88,11 @@ void main() {
         float dirt = (1.0 - smoothstep(0.0, 0.22, h - need)) * smoothstep(0.0, 0.25, need);
         albedo = uAlbedo * vColor.r * mix(vec3(1.0), vec3(0.50, 0.40, 0.28), dirt);
     }
-    if (uUseTex == 1) albedo *= texture(uMatTex, vUV).rgb;
+    if (uUseTex == 1) {
+        vec4 texel = texture(uMatTex, vUV);
+        if (texel.a < uAlphaCutoff) discard;
+        albedo *= texel.rgb;
+    }
     vec3 N = normalize(vNormal);
     if (vColor.b < -0.5 && uUseTex == 1) { // bump mapping without a map: the texture's brightness is its height
         float b = dot(texture(uMatTex, vUV).rgb, vec3(0.6));

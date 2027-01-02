@@ -56,6 +56,11 @@ uniform int uParallaxLayers;
 uniform float uMetallic;   // F28 PBR
 uniform float uRoughness;
 uniform float uAo;
+uniform float uAlphaCutoff;
+uniform int uUseSurfaceMap;
+uniform sampler2D uSurfaceTex;  // R occlusion, G roughness, B metallic
+uniform int uUseEmissiveMap;
+uniform sampler2D uEmissiveTex;
 layout(location = 0) out vec4 oAlbedo;
 layout(location = 1) out vec4 oNormal;
 layout(location = 2) out vec4 oPosition;
@@ -106,7 +111,11 @@ void main() {
         uv = curUV;
     }
     vec3 albedo = uAlbedo * vColor;
-    if (uUseTex == 1) albedo *= texture(uMatTex, uv).rgb;
+    if (uUseTex == 1) {
+        vec4 texel = texture(uMatTex, uv);
+        if (texel.a < uAlphaCutoff) discard;
+        albedo *= texel.rgb;
+    }
     if (uUseNormalMap == 1) {
         vec3 nTS = texture(uNormalTex, uv).rgb * 2.0 - 1.0;
         N = normalize(T * nTS.x + B * nTS.y + N * nTS.z);
@@ -114,8 +123,9 @@ void main() {
     oAlbedo = vec4(albedo, 1.0);
     oNormal = vec4(N * 0.5 + 0.5, 1.0);
     oPosition = vec4(vWorldPos, 1.0); // alpha = 1 marks "geometry present"
-    oEmissive = vec4(uEmissive, 1.0);
-    oPbr = vec4(uMetallic, uRoughness, uAo, 1.0);
+    oEmissive = vec4(uUseEmissiveMap == 1 ? uEmissive * texture(uEmissiveTex, uv).rgb : uEmissive, 1.0);
+    vec3 surface = uUseSurfaceMap == 1 ? texture(uSurfaceTex, uv).rgb : vec3(1.0);
+    oPbr = vec4(uMetallic * surface.b, uRoughness * surface.g, uAo * surface.r, 1.0);
 }
 )GLSL";
 
